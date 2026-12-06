@@ -23,6 +23,7 @@ The values live in `src/pahs_lumbarai/constants.py`. If data or code seem to con
 Kaggle, launched from `notebooks/`. Inputs:
 - Competition: `/kaggle/input/competitions/rsna-2024-lumbar-spine-degenerative-classification` (train.csv has 1,975 studies)
 - Baseline: `/kaggle/input/models/drlochanshrestha/lumbarnet-25/pytorch/default/2/` (checkpoint + `test_set_predictions.csv`)
+- Task 4 crop set (±30 mm, train/val): output of notebook `drlochanshrestha/kaggle-phase1-task4` version 3, under `outputs/coord_crops_m30/` (`crop_manifest.csv`, `crops/<study>/<series>.npz`, uint8 [5, 128, 128] per crop key). Attach it as a notebook input for Stage 2
 - SPIDER: `/kaggle/input/datasets/drlochanshrestha/spider-lumbar-spine-segmentation`, with volumes nested in `images/images/` and `masks/masks/` (447 + 447 .mha), plus `overview.csv` and `radiological_gradings.csv`
 
 The notebook's clone cell must `%cd /kaggle/working` before deleting the repo folder.
@@ -38,7 +39,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 1 Repo, smoke test | PASSED on Kaggle |
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
-| 4 Coordinate crops | check PASSED on Kaggle (6 Dec, 009b2af): all 41,420 train/val coordinates cropped at ±20/30/40 mm; 123 labels without a coordinate as accepted; every L5–S1 point in its crop (old 20–80% crop kept 93.7%). Margin locked at ±30 mm (PI). Next: final crop set at 30 mm (`--final`) on Kaggle |
+| 4 Coordinate crops | PASSED on Kaggle (6 Dec, c5a83f2, `--final`): ±30 mm crop set for train and validation, 41,420 / 41,420 coordinates cropped and saved, 123 labels without a coordinate as accepted, every L5–S1 point in its crop (old 20–80% crop kept 93.7%). D3 done for train/val; test crops are cut at the end of Phase 1 |
 | 5–8 | not started |
 
 ## Decisions made
