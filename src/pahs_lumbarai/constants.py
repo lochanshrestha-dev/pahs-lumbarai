@@ -74,6 +74,18 @@ BASELINE = {
     "pooled_confusion": [[3786, 1207, 502], [297, 552, 436], [42, 133, 330]],
 }
 
+# The manuscript CIs above came from a bootstrap run other than the published
+# LumbarNet-25 evaluate.py. That script (seed 42, 2000/1000 resamples) gives the
+# values below, and this repo's bootstrap.py reproduces them exactly (checked on
+# Kaggle, 6 Dec 2026). Task 3 was signed off by the PI on the exact point
+# estimates, with manuscript CIs accepted within CI_TOLERANCE.
+BASELINE_CI_EVALUATE_PY = {
+    "macro_qwk": (0.279, 0.362), "macro_auc_severe": (0.796, 0.843),
+    "macro_auc_mod_or_worse": (0.762, 0.808),
+    "l4l5_canal_qwk": (0.287, 0.466), "l4l5_canal_auc": (0.738, 0.871),
+}
+CI_TOLERANCE = 0.01
+
 # --- Pre-registered decision thresholds --------------------------------------
 THRESHOLDS = {
     "ordinal_loss_min_gain": 0.04,          # CORN/CORAL vs CE, paired CI excluding 0

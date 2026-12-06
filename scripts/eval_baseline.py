@@ -24,7 +24,7 @@ import pandas as pd  # noqa: E402
 from pahs_lumbarai import paths  # noqa: E402
 from pahs_lumbarai.bootstrap import paired_bootstrap  # noqa: E402
 from pahs_lumbarai.config import load_config, log_run  # noqa: E402
-from pahs_lumbarai.constants import BASELINE  # noqa: E402
+from pahs_lumbarai.constants import BASELINE, BASELINE_CI_EVALUATE_PY, CI_TOLERANCE  # noqa: E402
 from pahs_lumbarai.metrics import summarize, validate_long  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 
@@ -94,19 +94,27 @@ def main():
     res = paired_bootstrap({"lumbarnet25": df}, n_headline=n_head, n_per_output=n_per,
                            seed=bc["seed"])
     ci = res.ci.set_index("metric")
-    ci_tol = 0.0005 if not args.quick else 0.02
+    # Point estimates must match to 3 decimals. CI endpoints depend on the random
+    # draws, and the manuscript CIs came from a different bootstrap run than the
+    # published evaluate.py, so they are accepted within CI_TOLERANCE (PI decision,
+    # 6 Dec 2026). The values evaluate.py itself gives are printed for reference.
+    ci_tol = CI_TOLERANCE if not args.quick else 0.02
     for key, bkey in [("macro_qwk", "macro_qwk_ci"), ("macro_auc_severe", "macro_auc_severe_ci"),
                       ("macro_auc_mod_or_worse", "macro_auc_mod_or_worse_ci")]:
         lo, hi = ci.loc[key, "lo"], ci.loc[key, "hi"]
         elo, ehi = B[bkey]
-        checks.append((f"{key} 95% CI = {elo:.3f}-{ehi:.3f}",
-                       close(lo, elo, ci_tol) and close(hi, ehi, ci_tol), f"got {lo:.3f}-{hi:.3f}"))
+        rlo, rhi = BASELINE_CI_EVALUATE_PY[key]
+        checks.append((f"{key} 95% CI = {elo:.3f}-{ehi:.3f} (+/-{ci_tol})",
+                       close(lo, elo, ci_tol) and close(hi, ehi, ci_tol),
+                       f"got {lo:.3f}-{hi:.3f}; old evaluate.py gives {rlo:.3f}-{rhi:.3f}"))
     pci = res.per_output_ci
     l45 = pci[(pci.output == "spinal_canal_stenosis_l4_l5")].set_index("metric")
     for key, (elo, ehi) in [("qwk", (0.289, 0.466)), ("auc_severe", (0.745, 0.868))]:
         lo, hi = l45.loc[key, "lo"], l45.loc[key, "hi"]
-        checks.append((f"L4-L5 canal {key} 95% CI = {elo:.3f}-{ehi:.3f}",
-                       close(lo, elo, ci_tol) and close(hi, ehi, ci_tol), f"got {lo:.3f}-{hi:.3f}"))
+        rlo, rhi = BASELINE_CI_EVALUATE_PY[{"qwk": "l4l5_canal_qwk", "auc_severe": "l4l5_canal_auc"}[key]]
+        checks.append((f"L4-L5 canal {key} 95% CI = {elo:.3f}-{ehi:.3f} (+/-{ci_tol})",
+                       close(lo, elo, ci_tol) and close(hi, ehi, ci_tol),
+                       f"got {lo:.3f}-{hi:.3f}; old evaluate.py gives {rlo:.3f}-{rhi:.3f}"))
 
     out = Path(cfg["paths"]["out_dir"]) / "baseline_eval"
     out.mkdir(parents=True, exist_ok=True)

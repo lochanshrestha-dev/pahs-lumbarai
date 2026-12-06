@@ -10,9 +10,9 @@ This repo is at **Phase 1**: public data only (RSNA LumbarDISC and SPIDER), no P
 
 | Task | What | State |
 |---|---|---|
-| 1 | Repo, environment, Kaggle smoke test | code done, needs a Kaggle run |
-| 2 | Labels and seed-42 split | code done, needs a Kaggle run |
-| 3 | Metrics and paired bootstrap, checked on the baseline | code done, needs a Kaggle run |
+| 1 | Repo, environment, Kaggle smoke test | passed on Kaggle, 6 Dec 2026 |
+| 2 | Labels and seed-42 split | passed; test IDs identical to LumbarNet-25 |
+| 3 | Metrics and paired bootstrap, checked on the baseline | signed off on exact point estimates (see below) |
 | 4 | Coordinate reference crops | not started |
 | 5 | SPIDER to nnU-Net v2, training | not started |
 | 6 | nnU-Net on LumbarDISC, centroid crops | not started |
@@ -47,6 +47,12 @@ These come from protocol v5 and live in `src/pahs_lumbarai/constants.py`. If the
 ## A note on numbers
 
 The handover note gives LumbarDISC as 2,697 patients. That's the full dataset; the public competition `train.csv` has 1,975 studies, and that's the base the 1,383 / 296 / 296 split comes from. The code checks for 1,975.
+
+## Task 3 and the manuscript CIs
+
+Every point estimate in the manuscript reproduces exactly from the saved predictions: macro QWK 0.3255, Severe AUC 0.8211 over 23 outputs, L4-L5 canal FPR 39.4%, and the full pooled confusion matrix.
+
+The confidence intervals don't, quite. The published LumbarNet-25 `evaluate.py` (seed 42) gives macro QWK 0.279-0.362, where the manuscript says 0.282-0.365, and this repo's bootstrap gives the same numbers as `evaluate.py` to the last digit. So the manuscript CIs came from a different bootstrap run. The PI signed Task 3 off on the point estimates, and the CI checks accept the manuscript values within 0.01. Both sets are in `constants.py`.
 
 ## Layout
 

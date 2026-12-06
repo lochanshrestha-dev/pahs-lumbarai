@@ -84,7 +84,10 @@ def _rows_for(counts: np.ndarray, row_pos: np.ndarray) -> np.ndarray:
 
 
 def _ci(samples: np.ndarray, alpha: float = 0.05):
-    with np.errstate(all="ignore"):
+    # Outputs with no Severe case have all-NaN Severe AUC; NaN CI is the right answer.
+    import warnings
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         lo, hi = np.nanpercentile(samples, [100 * alpha / 2, 100 * (1 - alpha / 2)], axis=0)
     return lo, hi
 
