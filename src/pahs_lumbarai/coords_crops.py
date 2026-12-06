@@ -201,6 +201,18 @@ def series_crops(series, coords: pd.DataFrame, margins, out_px: int = 128,
     return rows_out, arrays
 
 
+def annotated_shapes(images_root, study_id: int, series_id: int, coords: pd.DataFrame) -> pd.Series:
+    """(rows, cols) of each coordinate's annotated slice, read from its header."""
+    import pydicom
+
+    d = Path(images_root) / str(int(study_id)) / str(int(series_id))
+    cache = {}
+    for inst in coords.instance_number.astype(int).unique():
+        ds = pydicom.dcmread(d / f"{inst}.dcm", stop_before_pixels=True)
+        cache[inst] = (int(ds.Rows), int(ds.Columns))
+    return coords.instance_number.astype(int).map(cache)
+
+
 def process_series(images_root, study_id: int, series_id: int, coords: pd.DataFrame,
                    margins, out_px: int, neighbours: int, crop_dir=None):
     """Load one series (pixels only if crop_dir is given), cut its crops and
@@ -211,19 +223,24 @@ def process_series(images_root, study_id: int, series_id: int, coords: pd.DataFr
     read_pixels = crop_dir is not None
     try:
         try:
-            s = load_series(images_root, study_id, series_id, read_pixels=read_pixels)
+            groups = [(load_series(images_root, study_id, series_id, read_pixels=read_pixels),
+                       coords)]
         except ValueError as e:
             if "mixed slice shapes" not in str(e):
                 raise
-            # keep the size of the annotated slices
-            import pydicom
-            inst = int(coords.instance_number.iloc[0])
-            ds = pydicom.dcmread(Path(images_root) / str(study_id) / str(series_id) / f"{inst}.dcm",
-                                 stop_before_pixels=True)
-            s = load_series(images_root, study_id, series_id, read_pixels=read_pixels,
-                            keep_shape=(int(ds.Rows), int(ds.Columns)))
-        vol01 = normalise(s.volume) if read_pixels else None
-        rows, arrays = series_crops(s, coords, margins, out_px, neighbours, vol01)
+            # Some series hold stacks of different matrix sizes (seen in axial T2,
+            # where the lower levels sit in a second stack). Each coordinate is cut
+            # from the stack its own annotated slice belongs to.
+            shapes = annotated_shapes(images_root, study_id, series_id, coords)
+            groups = [(load_series(images_root, study_id, series_id, read_pixels=read_pixels,
+                                   keep_shape=shp), coords[shapes == shp])
+                      for shp in sorted(set(shapes))]
+        rows, arrays = [], {}
+        for s, c in groups:
+            vol01 = normalise(s.volume) if read_pixels else None
+            r, a = series_crops(s, c, margins, out_px, neighbours, vol01)
+            rows += r
+            arrays.update(a)
     except Exception as e:  # noqa: BLE001  (one bad series must not stop the run)
         rows = [dict(study_id=int(study_id), series_id=int(series_id), condition=r.condition,
                      level=r.level, output=r.output, coord_id=int(r.coord_id),
@@ -255,7 +272,8 @@ def coverage_table(targets: pd.DataFrame, manifest: pd.DataFrame,
     rows = []
     for m in sorted(manifest.margin_mm.dropna().unique()):
         okm = ok[ok.margin_mm == m]
-        has_coord = set(zip(manifest.study_id, manifest.output))
+        withc = manifest[manifest.coord_id.notna()]
+        has_coord = set(zip(withc.study_id, withc.output))
         has_crop = set(zip(okm.study_id, okm.output))
         tt = t.assign(has_coord=[k in has_coord for k in zip(t.study_id, t.output)],
                       has_crop=[k in has_crop for k in zip(t.study_id, t.output)])

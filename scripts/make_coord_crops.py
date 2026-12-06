@@ -17,7 +17,8 @@ Outputs in out_dir/coord_crops/:
   crop_manifest.csv     one row per coordinate x margin
   coverage_by_level.csv partition x condition x level x margin
   margin_summary.csv    partition x level x margin, all conditions pooled
-  missing_coordinates.csv  annotated labels with no coordinate row
+  missing_coordinates.csv  annotated labels with no coordinate row (also in the
+                        manifest, status "no coordinate in RSNA file", no crop)
   errors.csv            coordinates that could not be cropped, with the reason
   crops/<study>/<series>.npz   uint8 [2*neighbours+1, out_px, out_px] per crop
   sheets/*.png          contact sheets for the PI's review
@@ -25,7 +26,10 @@ Outputs in out_dir/coord_crops/:
 
 Checks:
   * only train and validation studies were touched
-  * every annotated label in train and validation has a crop, at every margin
+  * annotated labels without a coordinate match the known RSNA gap (123 in train
+    and validation; accepted without a crop, PI 6 Dec 2026) and are listed
+  * every coordinate, and so every annotated label that has one, has a crop at
+    every margin
   * every L5-S1 point lies inside the image and its crop, at every margin
     (the LumbarNet-25 20%-80% row crop is reported alongside for comparison)
 """
@@ -43,7 +47,7 @@ import pandas as pd  # noqa: E402
 from pahs_lumbarai import paths  # noqa: E402
 from pahs_lumbarai.config import load_config, log_run  # noqa: E402
 from pahs_lumbarai.constants import CONDITIONS, LEVELS  # noqa: E402
-from pahs_lumbarai.coords_crops import (MANIFEST_COLS, annotated_targets,  # noqa: E402
+from pahs_lumbarai.coords_crops import (MANIFEST_COLS, annotated_shapes, annotated_targets,  # noqa: E402
                                         coverage_table, load_coordinates, process_series)
 from pahs_lumbarai.dicom_io import load_descriptions, load_series, normalise  # noqa: E402
 from pahs_lumbarai.labels import load_labels  # noqa: E402
@@ -51,6 +55,7 @@ from pahs_lumbarai.qc import context_sheet, crop_sheet  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 
 PARTITIONS = ("train", "val")       # never test in Task 4
+NO_COORD = "no coordinate in RSNA file"
 
 
 def _worker(job):
@@ -143,8 +148,10 @@ def make_sheets(man, crop_dir, sheet_dir, images_root, margins, review_ids, n_wo
                 continue
             # the slice holding the most points (for sagittal, usually all five levels)
             key = sub.groupby(["series_id", "slice_index"]).size().idxmax()
+            on_slice = sub[(sub.series_id == key[0]) & (sub.slice_index == key[1])]
             try:
-                ser = load_series(images_root, s, key[0])
+                shp = annotated_shapes(images_root, s, key[0], on_slice.head(1)).iloc[0]
+                ser = load_series(images_root, s, key[0], keep_shape=shp)
             except Exception as e:  # noqa: BLE001
                 print(f"  context sheet: skip {s}/{key[0]}: {e}")
                 continue
@@ -200,6 +207,21 @@ def main():
     man = run_crops(root / "train_images", coords, pixel_studies, margins, out_px, neighbours,
                     crop_dir, workers)
     man["partition"] = man.study_id.map(partition_of)
+
+    # Annotated labels with no coordinate in the RSNA file: a known gap, accepted
+    # without a crop (PI, 6 Dec 2026). Listed in the manifest with their own status.
+    t = targets.assign(partition=targets.study_id.map(partition_of))
+    have = set(zip(coords.study_id, coords.output))
+    missing = t[[k not in have for k in zip(t.study_id, t.output)]].copy()
+    missing["condition"] = missing.output.str.rsplit("_", n=2).str[0]
+    missing["level"] = missing.output.str.split("_").str[-2:].str.join("_")
+    missing.to_csv(out / "missing_coordinates.csv", index=False)
+    gap = pd.DataFrame([dict(study_id=r.study_id, condition=r.condition, level=r.level,
+                             output=r.output, margin_mm=m, source="coords", status=NO_COORD,
+                             partition=r.partition)
+                        for r in missing.itertuples() for m in margins],
+                       columns=[*MANIFEST_COLS, "partition"])
+    man = pd.concat([man, gap], ignore_index=True) if len(gap) else man
     man.to_csv(out / "crop_manifest.csv", index=False)
 
     cov = coverage_table(targets, man, partition_of)
@@ -213,11 +235,8 @@ def main():
             .reset_index())
     summ.to_csv(out / "margin_summary.csv", index=False)
 
-    t = targets.assign(partition=targets.study_id.map(partition_of))
-    have = set(zip(coords.study_id, coords.output))
-    missing = t[[k not in have for k in zip(t.study_id, t.output)]]
-    missing.to_csv(out / "missing_coordinates.csv", index=False)
-    errors = man[man.status != "ok"]
+    cman = man[man.coord_id.notna()]              # rows that come from a coordinate
+    errors = cman[cman.status != "ok"]
     errors.to_csv(out / "errors.csv", index=False)
 
     # ---- checks ----
@@ -225,16 +244,22 @@ def main():
     touched = set(man.study_id.astype(int))
     checks.append(("Only train and validation studies touched", touched <= keep,
                    f"{len(touched - keep)} studies outside train/val"))
-    checks.append(("Every annotated label in train and validation has a coordinate",
-                   missing.empty,
-                   f"{len(missing)} without one "
-                   f"({missing.groupby('partition').size().to_dict() if len(missing) else {}})"))
+    exp_gap = {p: int(n) for p, n in (cc.get("expected_missing_coordinates") or {}).items()}
+    got_gap = {p: int((missing.partition == p).sum()) for p in PARTITIONS}
+    checks.append(("Labels without a coordinate = the known RSNA gap "
+                   f"(train {exp_gap.get('train')}, val {exp_gap.get('val')}); no crop, listed",
+                   got_gap == {p: exp_gap.get(p) for p in PARTITIONS},
+                   f"got train {got_gap['train']}, val {got_gap['val']}"))
     for m in margins:
         cm = cov[cov.margin_mm == m]
-        n_ann, n_crop = int(cm.n_annotated.sum()), int(cm.n_cropped.sum())
-        checks.append((f"Every annotated label in train and validation has a crop, +/-{m:g} mm",
-                       n_ann == n_crop, f"{n_crop} / {n_ann}"))
-    l5 = man[man.level == "l5_s1"]
+        n_coord, n_crop = int(cm.n_with_coord.sum()), int(cm.n_cropped.sum())
+        checks.append((f"Every annotated label with a coordinate has a crop, +/-{m:g} mm",
+                       n_coord == n_crop, f"{n_crop} / {n_coord}"))
+        cmm = cman[cman.margin_mm == m]
+        checks.append((f"Every coordinate in train and validation has a crop, +/-{m:g} mm",
+                       bool((cmm.status == "ok").all()) and len(cmm) == len(coords),
+                       f"{int((cmm.status == 'ok').sum())} / {len(coords)}"))
+    l5 = cman[cman.level == "l5_s1"]
     l5_ok = bool(len(l5)) and bool((l5.status == "ok").all()) and bool(l5.in_image.all())
     old = l5[(l5.margin_mm == margins[0]) & l5.old_crop_inside.notna()]
     checks.append(("Every L5-S1 point inside the image and its crop, all margins", l5_ok,
@@ -265,7 +290,7 @@ def main():
         print(v.pivot(index="level", columns="margin_mm",
                       values=["mean_clip_pct", "pct_clip_over_25"]).round(1).to_string())
     print(f"\nSeries descriptions not matching the expected sequence: "
-          f"{int((~man.drop_duplicates('coord_id').series_matches_expected.astype(bool)).sum())} "
+          f"{int((~cman.drop_duplicates('coord_id').series_matches_expected.astype(bool)).sum())} "
           f"coordinates (used as given)")
     if len(errors):
         print(f"Errors ({len(errors)} rows), first reasons:")

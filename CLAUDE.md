@@ -38,7 +38,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 1 Repo, smoke test | PASSED on Kaggle |
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
-| 4 Coordinate crops | code written, local tests pass; Kaggle run (`notebooks/kaggle_phase1_task4.ipynb`) and the PI's margin review pending |
+| 4 Coordinate crops | first Kaggle run (6 Dec, f41682b) FAILED: 151 axial coords lost to a mixed-matrix-size bug, now fixed; missing coordinates accepted (below). Re-run pending; margin review pending (run-1 sheets in local `outputs/task4_run1/`) |
 | 5–8 | not started |
 
 ## Decisions made
@@ -47,6 +47,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **Two metric definitions confirmed by reproduction:** macro QWK "L2–L3 to L4–L5" means the 15 outputs at those three levels; Moderate-or-worse AUC uses P(Moderate) + P(Severe).
 - **Dataset size:** the handover note says 2,697 patients (the full dataset); code uses the 1,975 studies in the competition train.csv.
 - **Task 4 margin (PI, 6 Dec 2026).** No model is trained in Phase 1, so the margin is chosen on validation coverage and edge clipping plus the PI's review of the contact sheets: the smallest half-width that keeps disc, endplates and foramen in view at every level, L5–S1 included. It is locked before Stage 2.
+- **Missing coordinates (PI, 6 Dec 2026).** 123 annotated labels in train and validation (104 / 19; 63 studies; 94 of them canal, mostly L1–L2 and L2–L3) have no point in `train_label_coordinates.csv`. Accepted as a known RSNA gap: no reference crop, listed in the crop manifest with status "no coordinate in RSNA file". Not filled by interpolation, since that would make the reference crops depend on a localizer. The Task 4 check fails if the count changes (`crops.expected_missing_coordinates`).
 
 ## Task 4
 

@@ -156,7 +156,8 @@ def test_make_coord_crops_end_to_end(tmp_path):
     cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
     cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
     cfg["split"]["manifest"] = str(data / "split.csv")
-    cfg["crops"].update(margins_mm=[20, 30], workers=1, review_n_studies=1, review_n_worst=3)
+    cfg["crops"].update(margins_mm=[20, 30], workers=1, review_n_studies=1, review_n_worst=3,
+                        expected_missing_coordinates={"train": 0, "val": 0})
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
 
     r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
@@ -198,7 +199,7 @@ def test_make_coord_crops_end_to_end(tmp_path):
     assert info["manifest_sha256"] and all(c["passed"] for c in info["checks"])
 
 
-def test_missing_coordinate_fails_check(tmp_path):
+def run_with_one_missing(tmp_path, expected):
     data = tmp_path / "lumbardisc"
     data.mkdir()
     make_lumbardisc(data)
@@ -208,12 +209,58 @@ def test_missing_coordinate_fails_check(tmp_path):
     cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
     cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
     cfg["split"]["manifest"] = str(data / "split.csv")
-    cfg["crops"].update(margins_mm=[20], workers=1, save_pixels_for=[], review_n_studies=0)
+    cfg["crops"].update(margins_mm=[20], workers=1, save_pixels_for=[], review_n_studies=0,
+                        expected_missing_coordinates=expected)
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
-                        "--config", str(tmp_path / "cfg.yaml")],
-                       capture_output=True, text=True, cwd=tmp_path)
+    return subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
+                           "--config", str(tmp_path / "cfg.yaml")],
+                          capture_output=True, text=True, cwd=tmp_path)
+
+
+def test_known_coordinate_gap_accepted_and_listed(tmp_path):
+    """PI decision (a), 6 Dec 2026: labels without a coordinate get no crop, are
+    listed, and the check passes while their count matches the known gap."""
+    r = run_with_one_missing(tmp_path, {"train": 1, "val": 0})
+    assert r.returncode == 0 and "TASK 4 PASSED" in r.stdout, r.stdout + r.stderr
+    out = tmp_path / "out/coord_crops"
+    assert len(pd.read_csv(out / "missing_coordinates.csv")) == 1
+    man = pd.read_csv(out / "crop_manifest.csv")
+    gap = man[man.status == "no coordinate in RSNA file"]
+    assert len(gap) == 1 and gap.coord_id.isna().all() and gap.crop_key.isna().all()
+    assert gap.iloc[0].output.endswith("l5_s1") and gap.iloc[0].partition == "train"
+    assert len(pd.read_csv(out / "errors.csv")) == 0
+    cov = pd.read_csv(out / "coverage_by_level.csv")
+    assert cov.n_annotated.sum() - cov.n_with_coord.sum() == 1
+    assert (cov.n_cropped == cov.n_with_coord).all()
+
+
+def test_coordinate_gap_changed_fails_check(tmp_path):
+    r = run_with_one_missing(tmp_path, {"train": 0, "val": 0})
     assert r.returncode == 1 and "TASK 4 FAILED" in r.stdout
-    assert "[MISMATCH] Every annotated label in train and validation has a coordinate" in r.stdout
-    miss = pd.read_csv(tmp_path / "out/coord_crops/missing_coordinates.csv")
-    assert len(miss) == 1
+    assert "[MISMATCH] Labels without a coordinate = the known RSNA gap" in r.stdout
+
+def test_two_stacks_of_different_size_in_one_series(tmp_path):
+    """Seen on Kaggle: axial T2 series of two stacks with different matrix sizes,
+    the lower levels in the second stack. Coordinates in both must be cropped."""
+    from pahs_lumbarai.coords_crops import process_series
+    write_series(tmp_path, 1, 2, 10, AX, 4.0)                                  # instances 1-10
+    write_series(tmp_path / "b", 1, 2, 10, AX, 4.0, instance_order=list(range(11, 21)),
+                 shape=(128, 128))
+    for f in (tmp_path / "b/1/2").glob("*.dcm"):                              # stack 2 sits lower
+        ds = pydicom.dcmread(f)
+        ds.ImagePositionPatient = [ds.ImagePositionPatient[0], ds.ImagePositionPatient[1],
+                                   float(ds.ImagePositionPatient[2]) - 60.0]
+        ds.save_as(tmp_path / "1/2" / f.name)
+    coords = pd.DataFrame({
+        "coord_id": [0, 1], "study_id": 1, "series_id": 2, "instance_number": [3, 15],
+        "condition": "left_subarticular_stenosis", "level": ["l2_l3", "l5_s1"],
+        "output": ["left_subarticular_stenosis_l2_l3", "left_subarticular_stenosis_l5_s1"],
+        "x": 60.0, "y": 60.0, "expected_sequence": "ax_t2", "sequence": "ax_t2",
+        "series_description": "Axial T2"})
+    rows = process_series(tmp_path, 1, 2, coords, [20], 32, 2, crop_dir=tmp_path / "crops")
+    rows = pd.DataFrame(rows).set_index("coord_id")
+    assert (rows.status == "ok").all(), rows.status.tolist()
+    assert (rows.loc[0, "rows"], rows.loc[1, "rows"]) == (160, 128)
+    assert rows.loc[1, "slice_index"] == 4 and rows.loc[1, "slices_clipped"] == 0
+    arr = np.load(tmp_path / "crops" / rows.loc[1, "crop_file"])
+    assert set(arr.files) == set(rows.crop_key)
