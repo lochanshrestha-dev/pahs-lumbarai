@@ -3,6 +3,7 @@
 
     python scripts/make_coord_crops.py --config configs/phase1.yaml
     python scripts/make_coord_crops.py --limit 20      # quick look, 20 studies per partition
+    python scripts/make_coord_crops.py --final         # crop set at the locked margin
 
 Train and validation only. The test partition is never read here: its crops are
 cut once, at the locked margin, at the end of Phase 1.
@@ -12,6 +13,9 @@ the crop geometry is computed (coverage, edge clipping). Pixels are cut and
 saved only for the partitions in crops.save_pixels_for (validation by default,
 for the margin review); once the margin is locked the crop set is rebuilt at
 that margin alone.
+
+With --final, only the locked crops.chosen_margin_mm is cut, and pixels are saved
+for train and validation, in out_dir/coord_crops_m<margin>/ (same layout).
 
 Outputs in out_dir/coord_crops/:
   crop_manifest.csv     one row per coordinate x margin
@@ -175,10 +179,23 @@ def main():
     ap.add_argument("--limit", type=int, default=None,
                     help="first N studies per partition only (quick look; checks will fail)")
     ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--final", action="store_true",
+                    help="crop set at the locked crops.chosen_margin_mm only, pixels for "
+                         "train and validation")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cc = cfg["crops"]
     margins = [float(m) for m in cc["margins_mm"]]
+    save_for = list(cc.get("save_pixels_for", ["val"]))
+    out_name = "coord_crops"
+    if args.final:
+        chosen = cc.get("chosen_margin_mm")
+        if chosen is None:
+            sys.exit("--final needs crops.chosen_margin_mm (set after the PI's margin review)")
+        if float(chosen) not in margins:
+            sys.exit(f"chosen margin {chosen} mm was not in the validation sweep {margins}")
+        margins, save_for = [float(chosen)], list(PARTITIONS)
+        out_name = f"coord_crops_m{int(float(chosen))}"
     out_px, neighbours = int(cc["out_px"]), int(cc["neighbours"])
     workers = args.workers or int(cc.get("workers", 4))
 
@@ -198,12 +215,12 @@ def main():
     coords = load_coordinates(root / "train_label_coordinates.csv", desc)
     coords = coords[coords.study_id.isin(keep)]
     targets = annotated_targets(labels, keep)
-    pixel_studies = {s for p in cc.get("save_pixels_for", ["val"]) for s in part_ids.get(p, [])}
+    pixel_studies = {s for p in save_for for s in part_ids.get(p, [])}
     print(f"Studies: {', '.join(f'{p} {len(v)}' for p, v in part_ids.items())}; "
           f"{len(coords)} coordinates, {len(targets)} annotated labels; "
           f"pixels saved for {len(pixel_studies)} studies; margins {margins} mm")
 
-    out = Path(cfg["paths"]["out_dir"]) / "coord_crops"
+    out = Path(cfg["paths"]["out_dir"]) / out_name
     crop_dir, sheet_dir = out / "crops", out / "sheets"
     out.mkdir(parents=True, exist_ok=True)
     man = run_crops(root / "train_images", coords, pixel_studies, margins, out_px, neighbours,
@@ -273,7 +290,7 @@ def main():
     if pixel_studies:
         n_files = man[man.study_id.isin(pixel_studies) & (man.status == "ok")].crop_file.notna()
         checks.append(("Crop pixels written for every ok crop in " +
-                       "/".join(cc.get("save_pixels_for", ["val"])), bool(n_files.all()),
+                       "/".join(save_for), bool(n_files.all()),
                        f"{int(n_files.sum())} / {len(n_files)}"))
 
     # ---- contact sheets (validation only) ----
@@ -305,7 +322,8 @@ def main():
         print(f"  [{'PASS' if ok else 'MISMATCH'}] {name}" + (f"  ({detail})" if detail else ""))
     passed = all(ok for _, ok, _ in checks) and not args.limit
     log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
-            extra={"limit": args.limit, "n_coordinates": int(len(coords)),
+            extra={"limit": args.limit, "final": args.final, "margins_mm": margins,
+                   "n_coordinates": int(len(coords)),
                    "review_studies": review_ids, "sheets": [str(s) for s in sheets],
                    "checks": [dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]})
     print(f"\nOutputs in {out}; {len(sheets)} contact sheets in {sheet_dir}")

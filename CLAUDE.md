@@ -38,7 +38,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 1 Repo, smoke test | PASSED on Kaggle |
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
-| 4 Coordinate crops | check PASSED on Kaggle (6 Dec, 009b2af): all 41,420 train/val coordinates cropped at ±20/30/40 mm; 123 labels without a coordinate as accepted; every L5–S1 point in its crop (old 20–80% crop kept 93.7%). Next: PI margin review (sheets in local `outputs/task4_run2/sheets/`), then set `crops.chosen_margin_mm` and rebuild train/val crops at that margin |
+| 4 Coordinate crops | check PASSED on Kaggle (6 Dec, 009b2af): all 41,420 train/val coordinates cropped at ±20/30/40 mm; 123 labels without a coordinate as accepted; every L5–S1 point in its crop (old 20–80% crop kept 93.7%). Margin locked at ±30 mm (PI). Next: final crop set at 30 mm (`--final`) on Kaggle |
 | 5–8 | not started |
 
 ## Decisions made
@@ -46,7 +46,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **Task 3 CIs (PI, 6 Dec 2026).** All point estimates reproduce the manuscript exactly. The manuscript CIs came from a different bootstrap run: the published LumbarNet-25 `evaluate.py` (seed 42) gives macro QWK 0.279–0.362 against the manuscript's 0.282–0.365, and our `bootstrap.py` matches `evaluate.py` exactly. The PI signed off on the point estimates; CI checks accept manuscript values ±0.01 (`CI_TOLERANCE`). He may correct the CIs in the PLOS ONE revision.
 - **Two metric definitions confirmed by reproduction:** macro QWK "L2–L3 to L4–L5" means the 15 outputs at those three levels; Moderate-or-worse AUC uses P(Moderate) + P(Severe).
 - **Dataset size:** the handover note says 2,697 patients (the full dataset); code uses the 1,975 studies in the competition train.csv.
-- **Task 4 margin (PI, 6 Dec 2026).** No model is trained in Phase 1, so the margin is chosen on validation coverage and edge clipping plus the PI's review of the contact sheets: the smallest half-width that keeps disc, endplates and foramen in view at every level, L5–S1 included. It is locked before Stage 2.
+- **Task 4 margin (PI, 6 Dec 2026).** No model is trained in Phase 1, so the margin is chosen on validation coverage and edge clipping plus the PI's review of the contact sheets: the smallest half-width that keeps disc, endplates and foramen in view at every level, L5–S1 included. It is locked before Stage 2. **Chosen: ±30 mm** (PI, 6 Dec 2026, after the validation sheets; `crops.chosen_margin_mm`). Final crop set: `make_coord_crops.py --final`.
 - **Missing coordinates (PI, 6 Dec 2026).** 123 annotated labels in train and validation (104 / 19; 63 studies; 94 of them canal, mostly L1–L2 and L2–L3) have no point in `train_label_coordinates.csv`. Accepted as a known RSNA gap: no reference crop, listed in the crop manifest with status "no coordinate in RSNA file". Not filled by interpolation, since that would make the reference crops depend on a localizer. The Task 4 check fails if the count changes (`crops.expected_missing_coordinates`).
 
 ## Task 4

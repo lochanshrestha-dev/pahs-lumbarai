@@ -266,3 +266,29 @@ def test_two_stacks_of_different_size_in_one_series(tmp_path):
     assert rows.loc[1, "slice_index"] == 4 and rows.loc[1, "slices_clipped"] == 0
     arr = np.load(tmp_path / "crops" / rows.loc[1, "crop_file"])
     assert set(arr.files) == set(rows.crop_key)
+
+
+def test_final_mode_uses_locked_margin_and_saves_train(tmp_path):
+    data = tmp_path / "lumbardisc"
+    data.mkdir()
+    ids = make_lumbardisc(data)
+    cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
+    assert cfg["crops"]["chosen_margin_mm"] == 30                  # PI decision, 6 Dec 2026
+    cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
+    cfg["split"]["manifest"] = str(data / "split.csv")
+    cfg["crops"].update(workers=1, review_n_studies=1, review_n_worst=3,
+                        expected_missing_coordinates={"train": 0, "val": 0})
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    run = lambda c: subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),  # noqa: E731
+                                    "--config", str(c), "--final"],
+                                   capture_output=True, text=True, cwd=tmp_path)
+    r = run(tmp_path / "cfg.yaml")
+    assert r.returncode == 0 and "TASK 4 PASSED" in r.stdout, r.stdout + r.stderr
+    man = pd.read_csv(tmp_path / "out/coord_crops_m30/crop_manifest.csv")
+    assert set(man.margin_mm) == {30} and man.crop_file.notna().all()
+    assert set(man.study_id) == set(ids["train"] + ids["val"])
+
+    cfg["crops"]["chosen_margin_mm"] = 25                          # not in the sweep
+    (tmp_path / "bad.yaml").write_text(yaml.safe_dump(cfg))
+    r = run(tmp_path / "bad.yaml")
+    assert r.returncode != 0 and "not in the validation sweep" in r.stderr

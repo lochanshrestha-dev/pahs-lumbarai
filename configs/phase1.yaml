@@ -35,4 +35,4 @@ crops:
   # 6 Dec 2026): a known RSNA gap, accepted without a crop (PI, 6 Dec 2026). The
   # check fails if the count changes.
   expected_missing_coordinates: {train: 104, val: 19}
-  chosen_margin_mm: null      # set once the PI has reviewed the sheets; locked before Stage 2
+  chosen_margin_mm: 30        # PI, 6 Dec 2026, after the validation sheets; locked for Stage 2
