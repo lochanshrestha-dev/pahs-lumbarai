@@ -38,7 +38,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 1 Repo, smoke test | PASSED on Kaggle |
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
-| 4 Coordinate crops | first Kaggle run (6 Dec, f41682b) FAILED: 151 axial coords lost to a mixed-matrix-size bug, now fixed; missing coordinates accepted (below). Re-run pending; margin review pending (run-1 sheets in local `outputs/task4_run1/`) |
+| 4 Coordinate crops | check PASSED on Kaggle (6 Dec, 009b2af): all 41,420 train/val coordinates cropped at ±20/30/40 mm; 123 labels without a coordinate as accepted; every L5–S1 point in its crop (old 20–80% crop kept 93.7%). Next: PI margin review (sheets in local `outputs/task4_run2/sheets/`), then set `crops.chosen_margin_mm` and rebuild train/val crops at that margin |
 | 5–8 | not started |
 
 ## Decisions made

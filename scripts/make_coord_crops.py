@@ -56,6 +56,8 @@ from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 
 PARTITIONS = ("train", "val")       # never test in Task 4
 NO_COORD = "no coordinate in RSNA file"
+INT_COLS = ["study_id", "series_id", "coord_id", "instance_number", "slice_index",
+            "n_slices_series", "rows", "cols", "out_px", "neighbours", "slices_clipped"]
 
 
 def _worker(job):
@@ -158,7 +160,7 @@ def make_sheets(man, crop_dir, sheet_dir, images_root, margins, review_ids, n_wo
             img = normalise(ser.volume)[int(key[1])]
             pts = [(r.x, r.y, r.level.replace("_", "-").upper())
                    for r in sub.itertuples() if r.series_id == key[0]]
-            panels.append(dict(image=img, label=f"{s} / {key[0]}", spacing=ser.pixel_spacing,
+            panels.append(dict(image=img, label=f"{int(s)} / {int(key[0])}", spacing=ser.pixel_spacing,
                                points=pts))
         if panels:
             made.append(context_sheet(panels, margins, sheet_dir / f"context_{name}.png",
@@ -222,6 +224,8 @@ def main():
                         for r in missing.itertuples() for m in margins],
                        columns=[*MANIFEST_COLS, "partition"])
     man = pd.concat([man, gap], ignore_index=True) if len(gap) else man
+    for c in INT_COLS:                  # gap rows have no series: keep IDs integer, not 123.0
+        man[c] = pd.to_numeric(man[c]).astype("Int64")
     man.to_csv(out / "crop_manifest.csv", index=False)
 
     cov = coverage_table(targets, man, partition_of)

@@ -227,6 +227,8 @@ def test_known_coordinate_gap_accepted_and_listed(tmp_path):
     man = pd.read_csv(out / "crop_manifest.csv")
     gap = man[man.status == "no coordinate in RSNA file"]
     assert len(gap) == 1 and gap.coord_id.isna().all() and gap.crop_key.isna().all()
+    raw = (out / "crop_manifest.csv").read_text().splitlines()[1]
+    assert ".0," not in raw.split(",", 3)[1] + ","          # series_id written as an integer
     assert gap.iloc[0].output.endswith("l5_s1") and gap.iloc[0].partition == "train"
     assert len(pd.read_csv(out / "errors.csv")) == 0
     cov = pd.read_csv(out / "coverage_by_level.csv")
