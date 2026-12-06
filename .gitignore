@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+outputs/
+*.pth
+*.nii.gz
+*.mha
+*.dcm
+data/*
+!data/manifests/

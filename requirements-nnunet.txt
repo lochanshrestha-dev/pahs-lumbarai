@@ -1,0 +1,3 @@
+# Task 5 only: install in the nnU-Net notebook, not every session
+nnunetv2>=2.5
+SimpleITK>=2.3

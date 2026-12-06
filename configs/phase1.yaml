@@ -1,0 +1,24 @@
+# Phase 1 config. Paths left as null are found automatically on Kaggle.
+seed: 42
+
+paths:
+  lumbardisc: null            # folder with train.csv, train_label_coordinates.csv, train_images/
+  spider: null                # SPIDER root (images/, masks/)
+  baseline_predictions: null  # LumbarNet-25 test_set_predictions.csv (Kaggle model v2)
+  out_dir: /kaggle/working/outputs
+
+split:
+  seed: 42
+  val_frac: 0.15
+  test_frac: 0.15
+  manifest: data/manifests/split_seed42.csv
+
+bootstrap:
+  n_headline: 2000
+  n_per_output: 1000
+  seed: 42
+
+# Task 4 onwards
+crops:
+  margins_mm: [20, 30, 40]    # swept on validation only
+  sequences: [sag_t1, sag_t2, ax_t2]

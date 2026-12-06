@@ -1,0 +1,10 @@
+# Core (Kaggle images already ship numpy, pandas, scikit-learn, scipy, torch, opencv)
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+scipy>=1.10
+pyyaml>=6.0
+tqdm>=4.65
+pydicom>=2.4
+matplotlib>=3.7
+monai>=1.3
