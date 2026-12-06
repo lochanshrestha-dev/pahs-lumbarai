@@ -62,8 +62,12 @@ def main():
     sp = paths.find_spider(cfg["paths"].get("spider"))
     print(f"  SPIDER: {sp or 'not found (set paths.spider in the config)'}")
     if sp:
-        print(f"    images: {len(list((sp / 'images').glob('*.mha')))}  "
-              f"masks: {len(list((sp / 'masks').glob('*.mha')))}")
+        img_dir, mask_dir = paths.spider_dirs(sp)
+        n_img, n_mask = len(list(img_dir.glob("*.mha"))), len(list(mask_dir.glob("*.mha")))
+        print(f"    images: {n_img} in {img_dir}")
+        print(f"    masks:  {n_mask} in {mask_dir}")
+        if n_img != n_mask:
+            print("    note: image and mask counts differ")
     bp = paths.find_baseline_predictions(cfg["paths"].get("baseline_predictions"))
     print(f"  Baseline predictions: {bp or 'not found (attach Kaggle model lumbarnet-25 v2)'}")
     try:

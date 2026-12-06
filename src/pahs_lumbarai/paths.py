@@ -53,6 +53,19 @@ def find_spider(explicit: str | None = None) -> Path | None:
     return None
 
 
+def spider_dirs(root: Path) -> tuple[Path, Path]:
+    """(images dir, masks dir). Handles the nested images/images, masks/masks
+    layout of the Kaggle upload as well as the flat published one."""
+    root = Path(root)
+    out = []
+    for name in ("images", "masks"):
+        d = root / name
+        if (d / name).is_dir() and not any(d.glob("*.mha")):
+            d = d / name
+        out.append(d)
+    return out[0], out[1]
+
+
 def find_baseline_predictions(explicit: str | None = None) -> Path | None:
     cands = [explicit,
              KAGGLE_INPUT / "models/drlochanshrestha/lumbarnet-25/pytorch/default/2" / BASELINE_PRED_NAME]
