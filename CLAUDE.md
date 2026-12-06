@@ -52,4 +52,9 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 
 ## Task 4
 
+Found when checking the final crop set (6 Dec 2026); nothing to fix in Task 4, but later tasks must handle them:
+- **25 crops have no grade.** In 5 studies (4 train, 1 val) the right foramen has coordinates at all five levels but no grade in train.csv. The crops exist; Stage 2 treats their label as -1.
+- **24% of axial T2 crops (3,895) have one or more blank neighbouring slices** (~10% of all crops). 3,097 of these are because the next slice by position belongs to a differently angled stack (disc-angled axial blocks), and the rest are at a series end. The neighbour is left blank on purpose rather than taken from another angle. Task 7 (level-matched axial stacks) should decide how axial context is built.
+
+
 As built (`coords_crops.py`, `scripts/make_coord_crops.py`): train and validation only. Coverage and clipping for every coordinate at every margin; pixels and contact sheets for validation only until the margin is locked (`crops.chosen_margin_mm`), then the crop set is rebuilt at that margin. Test crops are cut once, at the locked margin, at the end of Phase 1. Original plan: crop centred on each `train_label_coordinates.csv` point on its own series (canal on sag T2, foramina on sag T1, subarticular on axial T2). Locate the slice via InstanceNumber → its position, then work in mm. Half-widths of 20/30/40 mm plus a few neighbouring slices. Report coverage and edge clipping per level. Contact sheets with the point marked. Crop manifest rows: patient, series, level, sequence, centre, margin, source.

@@ -8,3 +8,4 @@ outputs/
 *.dcm
 data/*
 !data/manifests/
+.DS_Store
