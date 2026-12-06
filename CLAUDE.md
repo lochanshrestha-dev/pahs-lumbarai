@@ -1,0 +1,54 @@
+# PAHS-LumbarAI: notes for Claude
+
+PI: Dr. Lochan Shrestha (radiologist, PAHS, Nepal). He reviews results and signs off each task; he isn't writing the code day to day. Write to him plainly, like a colleague, not in AI-assistant style.
+
+Two-stage lumbar MRI grading: Stage 1 nnU-Net (trained on SPIDER) finds discs, Stage 2 EfficientNet-B4 grades crops. Baseline to beat is LumbarNet-25 (macro QWK 0.326). Full background, protocol rules and the Phase 1 task list are in `docs/handover_phase1.md`. Read it before starting a new task.
+
+## Hard rules (protocol v5; never change quietly)
+
+The values live in `src/pahs_lumbarai/constants.py`. If data or code seem to contradict one, stop and ask the PI.
+
+- Three grades only: 0 Normal/Mild, 1 Moderate, 2 Severe. Missing = -1.
+- Split is fixed: `data/manifests/split_seed42.csv` (1,383 / 296 / 296, SHA-256 `496d2adc…ebed9645`). Never rebuild or edit it; read it with `split.load_manifest`.
+- Test set: final metrics only. `split.studies(m, "test")` raises unless `allow_test=True`; only end-of-phase evaluation may pass that.
+- No horizontal flip unless left/right labels are swapped with it. Augmentation: rotation ±10° and intensity jitter.
+- Slices are ordered by physical position (`dicom_io.py`), never by InstanceNumber.
+- ≥3 seeds per training arm; compare arms on seed means with `bootstrap.paired_bootstrap`.
+- Every run writes `run_info.json` via `config.log_run` (config, seed, commit, manifest hash).
+- Code must run on free Kaggle GPUs first.
+- Each task ends with a check that must pass before the next starts.
+
+## Where things run
+
+Kaggle, launched from `notebooks/`. Inputs:
+- Competition: `/kaggle/input/competitions/rsna-2024-lumbar-spine-degenerative-classification` (train.csv has 1,975 studies)
+- Baseline: `/kaggle/input/models/drlochanshrestha/lumbarnet-25/pytorch/default/2/` (checkpoint + `test_set_predictions.csv`)
+- SPIDER: `/kaggle/input/datasets/drlochanshrestha/spider-lumbar-spine-segmentation`, with volumes nested in `images/images/` and `masks/masks/` (447 + 447 .mha), plus `overview.csv` and `radiological_gradings.csv`
+
+The notebook's clone cell must `%cd /kaggle/working` before deleting the repo folder.
+
+If the Kaggle CLI is set up locally (`kaggle kernels push` / `kaggle kernels output`), use it to run notebooks and read outputs yourself, and don't ask the PI to paste results.
+
+Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
+
+## Status (6 Dec 2026)
+
+| Task | State |
+|---|---|
+| 1 Repo, smoke test | PASSED on Kaggle |
+| 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
+| 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
+| 4 Coordinate crops | next; not started; open question below |
+| 5–8 | not started |
+
+## Decisions made
+
+- **Task 3 CIs (PI, 6 Dec 2026).** All point estimates reproduce the manuscript exactly. The manuscript CIs came from a different bootstrap run: the published LumbarNet-25 `evaluate.py` (seed 42) gives macro QWK 0.279–0.362 against the manuscript's 0.282–0.365, and our `bootstrap.py` matches `evaluate.py` exactly. The PI signed off on the point estimates; CI checks accept manuscript values ±0.01 (`CI_TOLERANCE`). He may correct the CIs in the PLOS ONE revision.
+- **Two metric definitions confirmed by reproduction:** macro QWK "L2–L3 to L4–L5" means the 15 outputs at those three levels; Moderate-or-worse AUC uses P(Moderate) + P(Severe).
+- **Dataset size:** the handover note says 2,697 patients (the full dataset); code uses the 1,975 studies in the competition train.csv.
+
+## Open question: ask before building Task 4
+
+"Margin chosen on validation": no model is trained in Phase 1, so it can't be chosen by validation QWK yet. Proposed: choose it on validation coverage plus the PI's visual review (the smallest margin keeping disc, endplates and foramen in view at every level, including L5–S1), and lock it before Stage 2. The PI hasn't answered yet.
+
+Task 4 plan (proposed, not yet agreed): crop centred on each `train_label_coordinates.csv` point on its own series (canal on sag T2, foramina on sag T1, subarticular on axial T2). Locate the slice via InstanceNumber → its position, then work in mm. Half-widths of 20/30/40 mm plus a few neighbouring slices. Report coverage and edge clipping per level. Contact sheets with the point marked. Crop manifest rows: patient, series, level, sequence, centre, margin, source.
