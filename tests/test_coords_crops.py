@@ -1,0 +1,219 @@
+"""Task 4: coordinate crops on synthetic DICOM (no downloads)."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+
+pydicom = pytest.importorskip("pydicom")
+
+from pahs_lumbarai.constants import CONDITIONS, LABEL_COLS, LEVELS  # noqa: E402
+from pahs_lumbarai.coords_crops import (annotated_targets, crop_window,  # noqa: E402
+                                        neighbour_indices, sample_square)
+from pahs_lumbarai.dicom_io import load_series  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+SAG = [0, 1, 0, 0, 0, -1]          # rows down the patient (feet), cols anterior->posterior
+AX = [1, 0, 0, 0, 1, 0]
+ROWS = COLS = 160                   # 0.5 mm pixels -> 80 mm field
+LEVEL_Y = {"l1_l2": 30, "l2_l3": 55, "l3_l4": 80, "l4_l5": 105, "l5_s1": 150}
+
+
+def write_series(root, study, series, n, iop, step, instance_order=None, tilt_from=None,
+                 shape=(ROWS, COLS)):
+    from pydicom.dataset import FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+    d = Path(root) / str(study) / str(series)
+    d.mkdir(parents=True)
+    order = instance_order or list(range(1, n + 1))
+    normal = np.cross(iop[:3], iop[3:])
+    for k, inst in enumerate(order):
+        meta = FileMetaDataset()
+        meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.4"
+        meta.MediaStorageSOPInstanceUID = generate_uid()
+        ds = FileDataset(str(d / f"{inst}.dcm"), {}, file_meta=meta, preamble=b"\0" * 128)
+        ds.InstanceNumber = inst
+        ds.ImagePositionPatient = [float(v) for v in normal * k * step + np.array([-40, -40, 60])]
+        o = list(iop)
+        if tilt_from is not None and k >= tilt_from:      # a second, tilted block
+            o = [1, 0, 0, 0, 0.995, 0.0998]
+        ds.ImageOrientationPatient = o
+        ds.PixelSpacing = [0.5, 0.5]
+        ds.Rows, ds.Columns = shape
+        ds.SamplesPerPixel, ds.BitsAllocated, ds.BitsStored, ds.HighBit = 1, 16, 16, 15
+        ds.PixelRepresentation = 0
+        ds.PhotometricInterpretation = "MONOCHROME2"
+        img = (np.add.outer(np.arange(shape[0]), np.arange(shape[1])) % 50 + 10 * k).astype(np.uint16)
+        ds.PixelData = img.tobytes()
+        ds.save_as(d / f"{inst}.dcm", enforce_file_format=True)
+
+
+# ---------------------------------------------------------------- unit tests
+def test_crop_window_clip():
+    g = crop_window(80, 80, 160, 160, (0.5, 0.5), 20)        # 40 mm square in an 80 mm image
+    assert g["in_image"] and g["clip_frac"] == pytest.approx(0.0)
+    g = crop_window(159.5, 80, 160, 160, (0.5, 0.5), 20)     # right edge: half the width lost
+    assert g["clip_frac"] == pytest.approx(0.5)
+    g = crop_window(80, 200, 160, 160, (0.5, 0.5), 20)
+    assert not g["in_image"]
+
+
+def test_crop_window_anisotropic_spacing():
+    # 1 mm rows, 0.5 mm cols: +/-10 mm is 10 rows but 20 cols
+    g = crop_window(50, 50, 100, 100, (1.0, 0.5), 10)
+    assert (g["x1"] - g["x0"], g["y1"] - g["y0"]) == (40, 20)
+
+
+def test_sample_square_centred_on_point():
+    img = np.zeros((100, 100), np.float32)
+    img[30, 70] = 1.0                                        # row 30, col 70 -> point x=70, y=30
+    crop = sample_square(img, 70, 30, (1.0, 1.0), half_mm=5, out_px=10)
+    # the point sits between the four centre pixels of an even-sized crop
+    assert crop[4:6, 4:6].sum() > 0.9 and crop[:3].sum() == 0 and crop[:, :3].sum() == 0
+    # outside the image is zero-filled, not shifted
+    edge = sample_square(np.ones((100, 100), np.float32), 99, 50, (1, 1), 10, 20)
+    assert edge[:, :10].min() > 0.4 and edge[:, -5:].max() == 0
+
+
+def test_neighbours_stop_at_series_end_and_tilted_block(tmp_path):
+    write_series(tmp_path, 1, 2, 8, AX, 4.0, tilt_from=5)
+    s = load_series(tmp_path, 1, 2)
+    nb, clipped = neighbour_indices(s, 0, 2)
+    assert nb[:2] == [None, None] and clipped == 2
+    nb, clipped = neighbour_indices(s, 4, 2)                 # slices 5,6 belong to the tilted block
+    assert nb == [2, 3, 4, None, None] and clipped == 2
+
+
+def test_mixed_shapes_keep_shape(tmp_path):
+    write_series(tmp_path, 1, 2, 3, SAG, 4.0)
+    write_series(tmp_path / "x", 1, 2, 1, SAG, 4.0, instance_order=[9], shape=(64, 64))
+    (tmp_path / "x/1/2/9.dcm").rename(tmp_path / "1/2/9.dcm")
+    with pytest.raises(ValueError, match="mixed"):
+        load_series(tmp_path, 1, 2)
+    s = load_series(tmp_path, 1, 2, keep_shape=(ROWS, COLS))
+    assert len(s.positions) == 3 and s.image_shape == (ROWS, COLS)
+
+
+def test_annotated_targets_skip_missing():
+    lab = pd.DataFrame({"study_id": [1, 2], **{c: [0, -1] for c in LABEL_COLS}})
+    lab.loc[0, LABEL_COLS[3]] = -1
+    t = annotated_targets(lab, [1, 2])
+    assert len(t) == 24 and set(t.study_id) == {1}
+
+
+# ---------------------------------------------------------------- end to end
+def make_lumbardisc(root: Path):
+    """4 studies: 2 train, 1 val, 1 test. Every label annotated, every one with a coordinate."""
+    img = root / "train_images"
+    ids = {"train": [101, 102], "val": [201], "test": [301]}
+    desc, coords, labels = [], [], []
+    for part, sids in ids.items():
+        for s in sids:
+            # sag T2 instance numbers run backwards, as on some vendors
+            write_series(img, s, s * 10 + 1, 15, SAG, 3.5, instance_order=list(range(15, 0, -1)))
+            write_series(img, s, s * 10 + 2, 15, SAG, 3.5)
+            write_series(img, s, s * 10 + 3, 25, AX, 4.0)
+            desc += [(s, s * 10 + 1, "Sagittal T2/STIR"), (s, s * 10 + 2, "Sagittal T1"),
+                     (s, s * 10 + 3, "Axial T2")]
+            row = {"study_id": s}
+            for c in CONDITIONS:
+                for lv in LEVELS:
+                    row[f"{c}_{lv}"] = "Normal/Mild"
+                    cname = {"spinal": "Spinal Canal Stenosis",
+                             "left_neural": "Left Neural Foraminal Narrowing",
+                             "right_neural": "Right Neural Foraminal Narrowing",
+                             "left_subarticular": "Left Subarticular Stenosis",
+                             "right_subarticular": "Right Subarticular Stenosis"}
+                    key = next(k for k in cname if c.startswith(k))
+                    se, inst = ((s * 10 + 1, 8) if c.startswith("spinal") else
+                                (s * 10 + 2, 4 if "left" in c else 12) if "neural" in c else
+                                (s * 10 + 3, 3 + 5 * LEVELS.index(lv)))
+                    x = 80 if c.startswith("spinal") else (60 if "left" in c else 100)
+                    coords.append((s, se, inst, cname[key], lv.upper().replace("_", "/"),
+                                   x, LEVEL_Y[lv]))
+            labels.append(row)
+    pd.DataFrame(labels).to_csv(root / "train.csv", index=False)
+    pd.DataFrame(desc, columns=["study_id", "series_id", "series_description"]).to_csv(
+        root / "train_series_descriptions.csv", index=False)
+    pd.DataFrame(coords, columns=["study_id", "series_id", "instance_number", "condition",
+                                  "level", "x", "y"]).to_csv(
+        root / "train_label_coordinates.csv", index=False)
+    split = pd.DataFrame([(s, p) for p, sids in ids.items() for s in sids],
+                         columns=["study_id", "partition"])
+    split.to_csv(root / "split.csv", index=False)
+    return ids
+
+
+def test_make_coord_crops_end_to_end(tmp_path):
+    data = tmp_path / "lumbardisc"
+    data.mkdir()
+    ids = make_lumbardisc(data)
+    cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
+    cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
+    cfg["split"]["manifest"] = str(data / "split.csv")
+    cfg["crops"].update(margins_mm=[20, 30], workers=1, review_n_studies=1, review_n_worst=3)
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
+                        "--config", str(tmp_path / "cfg.yaml")],
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "TASK 4 PASSED" in r.stdout
+
+    out = tmp_path / "out/coord_crops"
+    man = pd.read_csv(out / "crop_manifest.csv")
+    assert set(man.study_id) == set(ids["train"] + ids["val"])        # test study never touched
+    assert len(man) == 3 * 25 * 2 and (man.status == "ok").all()
+    assert man.series_matches_expected.all()
+
+    # sag T2 instance 8 of 15 with reversed numbering sits at position index 7
+    canal = man[man.condition == "spinal_canal_stenosis"]
+    assert (canal.slice_index == 15 - 8).all()
+
+    # L5-S1 at y=150 of 160 rows: clipped, but in the image, and outside the old 20-80% crop
+    l5 = man[(man.level == "l5_s1") & (man.condition == "spinal_canal_stenosis")]
+    assert (l5.clip_frac > 0).all() and l5.in_image.all() and not l5.old_crop_inside.any()
+    assert (man[man.level == "l3_l4"].query("margin_mm == 20").clip_frac == 0).all()
+
+    # axial L1-L2 at instance 3 (index 2) still has two slices below it -> none clipped
+    ax = man[(man.condition == "left_subarticular_stenosis") & (man.level == "l1_l2")]
+    assert (ax.slices_clipped == 0).all()
+
+    # pixels only for validation, centred crops of the configured size
+    val = man[man.study_id.isin(ids["val"])]
+    assert val.crop_file.notna().all() and man[man.study_id.isin(ids["train"])].crop_file.isna().all()
+    r0 = val.iloc[0]
+    arr = np.load(out / "crops" / r0.crop_file)[r0.crop_key]
+    assert arr.shape == (5, 128, 128) and arr.dtype == np.uint8
+
+    cov = pd.read_csv(out / "coverage_by_level.csv")
+    assert (cov.n_cropped == cov.n_annotated).all() and set(cov.partition) == {"train", "val"}
+    assert len(list((out / "sheets").glob("*.png"))) == 2 * 5 + 1 + 3
+    info = json.loads((out / "run_info.json").read_text())
+    assert info["manifest_sha256"] and all(c["passed"] for c in info["checks"])
+
+
+def test_missing_coordinate_fails_check(tmp_path):
+    data = tmp_path / "lumbardisc"
+    data.mkdir()
+    make_lumbardisc(data)
+    c = pd.read_csv(data / "train_label_coordinates.csv")
+    c = c.drop(c.index[(c.study_id == 101) & (c.level == "L5/S1")][:1])
+    c.to_csv(data / "train_label_coordinates.csv", index=False)
+    cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
+    cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
+    cfg["split"]["manifest"] = str(data / "split.csv")
+    cfg["crops"].update(margins_mm=[20], workers=1, save_pixels_for=[], review_n_studies=0)
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
+                        "--config", str(tmp_path / "cfg.yaml")],
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 1 and "TASK 4 FAILED" in r.stdout
+    assert "[MISMATCH] Every annotated label in train and validation has a coordinate" in r.stdout
+    miss = pd.read_csv(tmp_path / "out/coord_crops/missing_coordinates.csv")
+    assert len(miss) == 1

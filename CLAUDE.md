@@ -38,7 +38,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 1 Repo, smoke test | PASSED on Kaggle |
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
-| 4 Coordinate crops | next; not started; open question below |
+| 4 Coordinate crops | code written, local tests pass; Kaggle run (`notebooks/kaggle_phase1_task4.ipynb`) and the PI's margin review pending |
 | 5–8 | not started |
 
 ## Decisions made
@@ -46,9 +46,8 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **Task 3 CIs (PI, 6 Dec 2026).** All point estimates reproduce the manuscript exactly. The manuscript CIs came from a different bootstrap run: the published LumbarNet-25 `evaluate.py` (seed 42) gives macro QWK 0.279–0.362 against the manuscript's 0.282–0.365, and our `bootstrap.py` matches `evaluate.py` exactly. The PI signed off on the point estimates; CI checks accept manuscript values ±0.01 (`CI_TOLERANCE`). He may correct the CIs in the PLOS ONE revision.
 - **Two metric definitions confirmed by reproduction:** macro QWK "L2–L3 to L4–L5" means the 15 outputs at those three levels; Moderate-or-worse AUC uses P(Moderate) + P(Severe).
 - **Dataset size:** the handover note says 2,697 patients (the full dataset); code uses the 1,975 studies in the competition train.csv.
+- **Task 4 margin (PI, 6 Dec 2026).** No model is trained in Phase 1, so the margin is chosen on validation coverage and edge clipping plus the PI's review of the contact sheets: the smallest half-width that keeps disc, endplates and foramen in view at every level, L5–S1 included. It is locked before Stage 2.
 
-## Open question: ask before building Task 4
+## Task 4
 
-"Margin chosen on validation": no model is trained in Phase 1, so it can't be chosen by validation QWK yet. Proposed: choose it on validation coverage plus the PI's visual review (the smallest margin keeping disc, endplates and foramen in view at every level, including L5–S1), and lock it before Stage 2. The PI hasn't answered yet.
-
-Task 4 plan (proposed, not yet agreed): crop centred on each `train_label_coordinates.csv` point on its own series (canal on sag T2, foramina on sag T1, subarticular on axial T2). Locate the slice via InstanceNumber → its position, then work in mm. Half-widths of 20/30/40 mm plus a few neighbouring slices. Report coverage and edge clipping per level. Contact sheets with the point marked. Crop manifest rows: patient, series, level, sequence, centre, margin, source.
+As built (`coords_crops.py`, `scripts/make_coord_crops.py`): train and validation only. Coverage and clipping for every coordinate at every margin; pixels and contact sheets for validation only until the margin is locked (`crops.chosen_margin_mm`), then the crop set is rebuilt at that margin. Test crops are cut once, at the locked margin, at the end of Phase 1. Original plan: crop centred on each `train_label_coordinates.csv` point on its own series (canal on sag T2, foramina on sag T1, subarticular on axial T2). Locate the slice via InstanceNumber → its position, then work in mm. Half-widths of 20/30/40 mm plus a few neighbouring slices. Report coverage and edge clipping per level. Contact sheets with the point marked. Crop manifest rows: patient, series, level, sequence, centre, margin, source.

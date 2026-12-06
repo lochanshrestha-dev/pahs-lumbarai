@@ -20,5 +20,15 @@ bootstrap:
 
 # Task 4 onwards
 crops:
-  margins_mm: [20, 30, 40]    # swept on validation only
+  margins_mm: [20, 30, 40]    # half-width in mm; swept on validation only
   sequences: [sag_t1, sag_t2, ax_t2]
+  out_px: 128                 # every crop resampled to out_px x out_px
+  neighbours: 2               # slices either side of the annotated one (5 in all)
+  save_pixels_for: [val]      # train gets geometry/coverage only until the margin is locked
+  workers: 4                  # Kaggle CPU count
+  review_n_studies: 12        # validation studies on the contact sheets
+  review_n_worst: 12          # most-clipped L5-S1 crops shown across margins
+  review_seed: 42
+  # Margin choice (PI, 6 Dec 2026): smallest half-width keeping disc, endplates and
+  # foramen in view at every level incl. L5-S1, on validation coverage + PI review.
+  chosen_margin_mm: null      # set once the PI has reviewed the sheets; locked before Stage 2

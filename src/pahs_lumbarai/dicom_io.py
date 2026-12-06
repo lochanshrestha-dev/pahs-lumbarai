@@ -34,6 +34,8 @@ class Series:
     pixel_spacing: tuple          # (row mm, col mm)
     instance_numbers: np.ndarray  # [n_slices] in sorted order
     files: list
+    iops: np.ndarray | None = None    # [n_slices, 6] per slice; axial series can hold tilted blocks
+    image_shape: tuple | None = None  # (rows, cols) from the header, set even without pixels
 
     @property
     def normal(self) -> np.ndarray:
@@ -75,7 +77,13 @@ def slice_normal(iop) -> np.ndarray:
 
 
 def load_series(images_root, study_id: int, series_id: int, description: str = "",
-                read_pixels: bool = True) -> Series:
+                read_pixels: bool = True, keep_shape: tuple | None = None) -> Series:
+    """Read one series, slices sorted by position along the slice normal.
+
+    A few series mix slice sizes. By default that raises; with ``keep_shape``
+    = (rows, cols) only slices of that size are kept (callers pass the size of
+    the slice they need, so the annotated slice is never dropped).
+    """
     import pydicom
 
     d = Path(images_root) / str(int(study_id)) / str(int(series_id))
@@ -92,29 +100,33 @@ def load_series(images_root, study_id: int, series_id: int, description: str = "
             img = ds.pixel_array.astype(np.float32)
             img = img * float(getattr(ds, "RescaleSlope", 1)) + float(getattr(ds, "RescaleIntercept", 0))
         recs.append(dict(f=f, ipp=ipp, iop=iop, inst=int(getattr(ds, "InstanceNumber", -1)),
-                         sp=tuple(float(v) for v in ds.PixelSpacing), img=img))
+                         sp=tuple(float(v) for v in ds.PixelSpacing), img=img,
+                         shape=(int(ds.Rows), int(ds.Columns))))
+    if keep_shape is not None:
+        recs = [r for r in recs if r["shape"] == tuple(keep_shape)]
+        if not recs:
+            raise ValueError(f"no slices of shape {keep_shape} in {d}")
+    shapes = {r["shape"] for r in recs}
+    if len(shapes) != 1:
+        raise ValueError(f"mixed slice shapes {shapes} in {d}")
     normal = slice_normal(recs[0]["iop"])
     for r in recs:
         r["pos"] = float(r["ipp"] @ normal)
     recs.sort(key=lambda r: r["pos"])
-    vol = None
-    if read_pixels:
-        shapes = {r["img"].shape for r in recs}
-        if len(shapes) != 1:
-            raise ValueError(f"mixed slice shapes {shapes} in {d}")
-        vol = np.stack([r["img"] for r in recs])
+    vol = np.stack([r["img"] for r in recs]) if read_pixels else None
     return Series(
         study_id=int(study_id), series_id=int(series_id), description=description,
         volume=vol, positions=np.array([r["pos"] for r in recs]),
         ipp=np.stack([r["ipp"] for r in recs]), iop=recs[0]["iop"],
         pixel_spacing=recs[0]["sp"], instance_numbers=np.array([r["inst"] for r in recs]),
         files=[r["f"] for r in recs],
+        iops=np.stack([r["iop"] for r in recs]), image_shape=recs[0]["shape"],
     )
 
 
 def pixel_to_patient(series: Series, idx: int, x: float, y: float) -> np.ndarray:
     """(col x, row y) on slice idx -> patient coordinates in mm."""
-    iop = series.iop
+    iop = series.iops[idx] if series.iops is not None else series.iop
     row_dir, col_dir = iop[:3], iop[3:]
     dr, dc = series.pixel_spacing
     return series.ipp[idx] + x * dc * row_dir + y * dr * col_dir
