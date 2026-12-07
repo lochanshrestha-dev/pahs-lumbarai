@@ -32,7 +32,7 @@ If the Kaggle CLI is set up locally (`kaggle kernels push` / `kaggle kernels out
 
 Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
 
-## Status (6 Dec 2026)
+## Status (7 Dec 2026)
 
 | Task | State |
 |---|---|
@@ -40,7 +40,8 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 2 Labels and split | PASSED; test IDs identical to the LumbarNet-25 predictions file (D1 done) |
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
 | 4 Coordinate crops | PASSED on Kaggle (6 Dec, c5a83f2, `--final`): ±30 mm crop set for train and validation, 41,420 / 41,420 coordinates cropped and saved, 123 labels without a coordinate as accepted, every L5–S1 point in its crop (old 20–80% crop kept 93.7%). D3 done for train/val; test crops are cut at the end of Phase 1 |
-| 5–8 | not started |
+| 5 SPIDER and nnU-Net | Code written, dry-run end to end on a synthetic SPIDER (CPU); not yet run on Kaggle. Prep notebook (CPU) then training notebook (GPU, resumes across sessions) |
+| 6–8 | not started |
 
 ## Decisions made
 
@@ -49,6 +50,17 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **Dataset size:** the handover note says 2,697 patients (the full dataset); code uses the 1,975 studies in the competition train.csv.
 - **Task 4 margin (PI, 6 Dec 2026).** No model is trained in Phase 1, so the margin is chosen on validation coverage and edge clipping plus the PI's review of the contact sheets: the smallest half-width that keeps disc, endplates and foramen in view at every level, L5–S1 included. It is locked before Stage 2. **Chosen: ±30 mm** (PI, 6 Dec 2026, after the validation sheets; `crops.chosen_margin_mm`). Final crop set: `make_coord_crops.py --final`.
 - **Missing coordinates (PI, 6 Dec 2026).** 123 annotated labels in train and validation (104 / 19; 63 studies; 94 of them canal, mostly L1–L2 and L2–L3) have no point in `train_label_coordinates.csv`. Accepted as a known RSNA gap: no reference crop, listed in the crop manifest with status "no coordinate in RSNA file". Not filled by interpolation, since that would make the reference crops depend on a localizer. The Task 4 check fails if the count changes (`crops.expected_missing_coordinates`).
+- **SPIDER has no S1 (PI, 7 Dec 2026).** Inspection of all 447 masks: vertebrae numbered from the bottom (1 = L5), disc 200+k below vertebra k (201 = L5–S1), canal 100, nothing labelled below the L5–S1 disc. Classes are L1–L5, discs L1–L2 to L5–S1, canal, plus "other vertebra" and "other disc" for T12 and above. L5–S1 boundary Dice is scored on the L5 side only. Deviation from the handover's "vertebrae L1–S1".
+- **Boundary Dice (PI, 7 Dec 2026).** Protocol v4 says "Dice < 0.85 at any disc–vertebra boundary" without a definition. Defined as: within ±2 mm of where the reference disc touches the vertebra above or below, Dice of the disc and of each vertebra, averaged; computed per level on held-out SPIDER; fallback if any level's mean is below 0.85 (`nnunet/dice.py`).
+- **Training budget (PI, 7 Dec 2026).** One fold (fold 0 of 5 patient-grouped folds), 3d_fullres, 250 epochs. Held-out set is SPIDER's own `validation` subset (87 volumes, never trained on). More epochs or folds only if Dice falls short.
+- **Not yet confirmed by the PI:** "near 0.92 / 0.86" is checked as within 0.02 (`nnunet.dice_tolerance`).
+
+## Task 5
+
+As built (`nnunet/spider.py`, `nnUNetTrainer_PAHS.py`, `run.py`, `dice.py`; scripts `spider_to_nnunet.py`, `train_nnunet.py`, `eval_spider.py`; notebooks `kaggle_phase1_task5_prep` (CPU) and `kaggle_phase1_task5_train` (GPU)):
+- Every volume is reoriented to LPS before nnU-Net (73 SPIDER volumes are stored with permuted axes and nnU-Net doesn't reorient). **Task 6 must reorient LumbarDISC volumes the same way before inference** and map predictions back.
+- Trainer `nnUNetTrainer_PAHS250`: 250 epochs, mirroring across left–right only (classes have no laterality; other flips put the spine upside down), checkpoint every 10 epochs, and a clean pause (exit 75, `checkpoint_latest.pth`) before Kaggle's 12 h limit; the next session resumes when the previous output is attached. It is copied into the nnunetv2 package at run time because nnU-Net looks trainers up by name; its `__init__` signature must match nnUNetTrainer's exactly. nnunetv2 pinned to 2.6.2.
+- Folds are grouped by patient: a patient's T1 and T2 often share one grid and mask.
 
 ## Task 4
 

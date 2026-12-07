@@ -1,3 +1,4 @@
-# Task 5 only: install in the nnU-Net notebook, not every session
-nnunetv2>=2.5
+# Task 5 onwards: install in the nnU-Net notebooks, not every session.
+# Pinned: the PAHS trainer overrides nnUNetTrainer internals checked against 2.6.2.
+nnunetv2==2.6.2
 SimpleITK>=2.3

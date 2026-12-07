@@ -13,8 +13,8 @@ This repo is at **Phase 1**: public data only (RSNA LumbarDISC and SPIDER), no P
 | 1 | Repo, environment, Kaggle smoke test | passed on Kaggle, 6 Dec 2026 |
 | 2 | Labels and seed-42 split | passed; test IDs identical to LumbarNet-25 |
 | 3 | Metrics and paired bootstrap, checked on the baseline | signed off on exact point estimates (see below) |
-| 4 | Coordinate reference crops | not started |
-| 5 | SPIDER to nnU-Net v2, training | not started |
+| 4 | Coordinate reference crops | passed on Kaggle, 6 Dec 2026 (±30 mm) |
+| 5 | SPIDER to nnU-Net v2, training | code ready; Kaggle run pending |
 | 6 | nnU-Net on LumbarDISC, centroid crops | not started |
 | 7 | Slice selection | not started |
 | 8 | Manual QC and Phase 1 report | not started |

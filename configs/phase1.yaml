@@ -36,3 +36,33 @@ crops:
   # check fails if the count changes.
   expected_missing_coordinates: {train: 104, val: 19}
   chosen_margin_mm: 30        # PI, 6 Dec 2026, after the validation sheets; locked for Stage 2
+
+# Task 5: nnU-Net on SPIDER
+nnunet:
+  dataset_id: 501
+  configuration: 3d_fullres
+  trainer: nnUNetTrainer_PAHS250   # 250 epochs, left-right mirroring only (PI, 7 Dec 2026)
+  folds: [0]                       # one fold first (PI, 7 Dec 2026); 5 defined in splits_final.json
+  n_folds: 5
+  split_seed: 42
+  held_out_subset: validation      # SPIDER's own validation subset, never trained on
+  work_dir: /kaggle/working/nnunet # nnUNet_raw / _preprocessed / _results under here
+  link_dir: /tmp/pahs_nnunet       # GPU session: prep output mirrored here as symlinks
+  inputs_dir: /kaggle/input        # where the prep output and earlier sessions are attached
+  compile: false                   # torch.compile off: a failed compile would waste a session
+  num_processes: 4
+  # Kaggle stops a session at 12 h. Training pauses (checkpoint_latest) when the
+  # next epoch would end after this many hours from the start of the script,
+  # leaving time for nnU-Net's fold validation and the held-out evaluation.
+  train_hours: 10.5
+  session_hours: 11.75
+  # Held-out SPIDER Dice. Targets from the handover (D4); "near" = within dice_tolerance.
+  dice_targets: {vertebrae: 0.92, discs: 0.86}
+  dice_tolerance: 0.02             # proposed, for the PI to confirm
+  # Boundary Dice (PI, 7 Dec 2026): Dice within +/-2 mm of each reference disc-vertebra
+  # contact, disc and adjacent vertebrae averaged; fallback if any level's held-out
+  # mean is below constants.THRESHOLDS["boundary_dice_fallback"] (0.85).
+  boundary_band_mm: 2.0
+  # Counts seen when the Kaggle upload was inspected (7 Dec 2026). The conversion
+  # check fails if the data differ.
+  expected: {volumes: 447, patients: 218, training: 360, validation: 87}
