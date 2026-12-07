@@ -221,11 +221,21 @@ def convert_case(case: Case, image_dir, mask_dir, out_image: Path, out_label: Pa
         "size_xyz": list(img.GetSize()), "spacing_xyz": [round(s, 4) for s in sp],
         "original_direction": list(orig_dir),
         "reoriented": not np.allclose(orig_dir, (1, 0, 0, 0, 1, 0, 0, 0, 1), atol=1e-3),
-        "written_lps": bool(np.allclose(img.GetDirection(), (1, 0, 0, 0, 1, 0, 0, 0, 1), atol=1e-6)),
+        **axis_check(img.GetDirection()),
         "spider_labels": spider_labels, "target_labels": present,
         "level_order_ok": level_order(zc),
         **{f"has_{TARGET_LABELS[t]}": t in present for t in range(1, 14)},
     }
+
+
+def axis_check(direction) -> dict:
+    """After reorientation each image axis must point mainly along its own LPS axis,
+    in the positive direction. Oblique acquisitions keep their small tilt (DICOMOrient
+    only permutes and flips axes), so the direction is not exactly the identity."""
+    d = np.asarray(direction, float).reshape(3, 3)            # column j = image axis j
+    ok = all(int(np.argmax(np.abs(d[:, j]))) == j and d[j, j] > 0 for j in range(3))
+    tilt = float(np.degrees(np.arccos(np.clip(np.diag(d).min(), -1, 1))))
+    return {"written_lps": bool(ok), "max_tilt_deg": round(tilt, 2)}
 
 
 def write_json(obj, path):

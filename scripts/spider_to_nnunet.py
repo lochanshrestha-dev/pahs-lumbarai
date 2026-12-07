@@ -25,7 +25,7 @@ Checks:
     training patient; no held-out patient in any fold
   * every mask value is a known SPIDER label (else the conversion stops)
   * every volume has L3-L5, discs L3-L4 to L5-S1 and the canal (seen in all 447)
-  * every written volume has an identity direction (LPS)
+  * every written volume has its axes in LPS order (small oblique tilt kept)
   * nnU-Net's dataset integrity check and preprocessing succeed
 """
 import argparse
@@ -128,9 +128,10 @@ def main():
         lacking = ok[~ok[need].astype(bool).all(axis=1)]
         checks.append(("Every volume has L3-L5, discs L3-L4 to L5-S1 and the canal",
                        lacking.empty, f"{len(lacking)} lacking: {lacking.case_id.tolist()[:5]}"))
-        checks.append(("Every written volume in LPS (identity direction)",
+        checks.append(("Every written volume in LPS axis order (oblique tilt kept)",
                        bool(ok.written_lps.astype(bool).all()),
-                       f"{int(ok.reoriented.sum())} reoriented from another direction"))
+                       f"{int(ok.reoriented.sum())} reoriented; {int((ok.max_tilt_deg > 0.01).sum())}"
+                       f" oblique, max tilt {ok.max_tilt_deg.max():.1f} deg"))
         bad_order = ok[~ok.level_order_ok.astype(bool)]
         print(f"\nLevel order (centroids bottom to top, L5-S1 .. L1): "
               f"{len(ok) - len(bad_order)} / {len(ok)} in order"

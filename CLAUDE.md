@@ -58,7 +58,7 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 ## Task 5
 
 As built (`nnunet/spider.py`, `nnUNetTrainer_PAHS.py`, `run.py`, `dice.py`; scripts `spider_to_nnunet.py`, `train_nnunet.py`, `eval_spider.py`; notebooks `kaggle_phase1_task5_prep` (CPU) and `kaggle_phase1_task5_train` (GPU)):
-- Every volume is reoriented to LPS before nnU-Net (73 SPIDER volumes are stored with permuted axes and nnU-Net doesn't reorient). **Task 6 must reorient LumbarDISC volumes the same way before inference** and map predictions back.
+- Every volume is reoriented to LPS axis order before nnU-Net (73 SPIDER volumes are stored with permuted axes and nnU-Net doesn't reorient). 44 are also slightly oblique (up to ~6°); that tilt is kept, not resampled away. **Task 6 must reorient LumbarDISC volumes the same way before inference** and map predictions back.
 - Trainer `nnUNetTrainer_PAHS250`: 250 epochs, mirroring across left–right only (classes have no laterality; other flips put the spine upside down), checkpoint every 10 epochs, and a clean pause (exit 75, `checkpoint_latest.pth`) before Kaggle's 12 h limit; the next session resumes when the previous output is attached. It is copied into the nnunetv2 package at run time because nnU-Net looks trainers up by name; its `__init__` signature must match nnUNetTrainer's exactly. nnunetv2 pinned to 2.6.2.
 - Folds are grouped by patient: a patient's T1 and T2 often share one grid and mask.
 

@@ -142,6 +142,15 @@ def test_convert_case_reorients_and_relabels(tmp_path):
     assert img.GetSize() == out.GetSize() and np.allclose(img.GetOrigin(), out.GetOrigin())
 
 
+def test_axis_check_accepts_oblique_tilt_only():
+    assert spider.axis_check((1, 0, 0, 0, 1, 0, 0, 0, 1)) == {"written_lps": True, "max_tilt_deg": 0.0}
+    c, s = np.cos(np.radians(6)), np.sin(np.radians(6))
+    tilted = spider.axis_check((1, 0, 0, 0, c, s, 0, -s, c))     # 6 deg oblique, like SPIDER
+    assert tilted["written_lps"] and abs(tilted["max_tilt_deg"] - 6) < 0.01
+    assert not spider.axis_check((0, 0, 1, 1, 0, 0, 0, 1, 0))["written_lps"]   # permuted
+    assert not spider.axis_check((-1, 0, 0, 0, 1, 0, 0, 0, 1))["written_lps"]  # flipped
+
+
 # ---------------------------------------------------------------- Dice
 def test_dice_basics():
     ref = np.zeros((10, 10, 10), np.uint8)
