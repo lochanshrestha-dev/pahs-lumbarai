@@ -59,10 +59,17 @@ nnunet:
   # Held-out SPIDER Dice. Targets from the handover (D4); "near" = within dice_tolerance.
   dice_targets: {vertebrae: 0.92, discs: 0.86}
   dice_tolerance: 0.02             # proposed, for the PI to confirm
-  # Boundary Dice (PI, 7 Dec 2026): Dice within +/-2 mm of each reference disc-vertebra
-  # contact, disc and adjacent vertebrae averaged; fallback if any level's held-out
-  # mean is below constants.THRESHOLDS["boundary_dice_fallback"] (0.85).
+  # Band Dice (PI, 7 Dec 2026): Dice within +/-2 mm of each reference disc-vertebra
+  # contact, disc and adjacent vertebrae averaged. Was the fallback criterion until
+  # 9 Dec 2026; now reported only (a one-pixel shift of the reference scores 0.79-0.82).
   boundary_band_mm: 2.0
+  # Fallback criterion since 9 Dec 2026 (PI): boundary surface Dice, i.e. normalised
+  # surface Dice of the disc and vertebra endplate surfaces facing each other
+  # (within boundary_facing_mm in-plane), at boundary_nsd_tolerance_mm, per level;
+  # fallback if any level's mean is below
+  # constants.THRESHOLDS["boundary_dice_fallback"] (0.85). The band Dice above is reported only.
+  boundary_nsd_tolerance_mm: 1.0
+  boundary_facing_mm: 3.0
   # Counts seen when the Kaggle upload was inspected (7 Dec 2026). The conversion
   # check fails if the data differ.
   expected: {volumes: 447, patients: 218, training: 360, validation: 87}

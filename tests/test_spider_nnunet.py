@@ -258,3 +258,77 @@ def test_trainer_imports_with_nnunet():
     assert mod.LR_NUMPY_AXIS == 2
     tf = [2, 0, 1]                                    # nnU-Net puts the coarse L-R axis first
     assert tf.index(mod.LR_NUMPY_AXIS) == 0
+
+
+# --- boundary surface Dice (PI, 9 Dec 2026) ---------------------------------
+
+SP = (0.6, 0.6, 3.3)     # S-I, A-P, L-R (mm), like sagittal SPIDER
+
+
+def _sag_stack(gap=1, disc_rows=(20, 30)):
+    """Vertebra 1 above the disc (rows < disc), disc 6, vertebra 2 below, with an
+    unlabelled gap of `gap` rows on each side of the disc. Axis 0 is S-I (row index
+    increasing = superior is irrelevant here), axis 2 is L-R with 7 slices."""
+    a = np.zeros((50, 30, 7), np.uint8)
+    d0, d1 = disc_rows
+    a[5:d0 - gap, 5:25, 1:6] = 1
+    a[d0:d1, 5:25, 1:6] = 6
+    a[d1 + gap:45, 5:25, 1:6] = 2
+    return a
+
+
+def test_surface_dice_perfect_and_subpixel_shift_pass():
+    ref = _sag_stack()
+    assert D.boundary_surface_dice(ref, ref, 6, 1, 2, SP)["nsd"] == pytest.approx(1.0)
+    shifted = np.roll(ref, 1, axis=0)                     # 0.6 mm, under the 1 mm tolerance
+    assert D.boundary_surface_dice(shifted, ref, 6, 1, 2, SP)["nsd"] == pytest.approx(1.0)
+
+
+def test_surface_dice_fails_endplate_in_wrong_structure():
+    ref = _sag_stack()
+    pred = ref.copy()
+    pred[14:20, 5:25, 1:6] = 6       # disc grown 3.6 mm into the vertebra above
+    pred[30:36, 5:25, 1:6] = 6       # and into the vertebra below
+    r = D.boundary_surface_dice(pred, ref, 6, 1, 2, SP)
+    assert r["nsd"] < 0.5
+
+
+def test_surface_dice_missing_disc_and_absent_level():
+    ref = _sag_stack()
+    pred = ref.copy()
+    pred[pred == 6] = 0
+    assert D.boundary_surface_dice(pred, ref, 6, 1, 2, SP)["disc"] == 0.0
+    no_disc = ref.copy()
+    no_disc[no_disc == 6] = 0
+    assert np.isnan(D.boundary_surface_dice(ref, no_disc, 6, 1, 2, SP)["nsd"])
+
+
+def test_surface_ignores_lateral_faces_and_bridges_gap():
+    ref = _sag_stack(gap=2)                                     # 1.2 mm unlabelled gap
+    s = D.facing_surface(ref, 6, [1, 2], SP)
+    assert s.sum() > 0
+    # the S-I-facing rows of the disc (first and last) are surface; the disc's
+    # middle rows (over 3 mm from either vertebra) and its lateral faces are not
+    rows = np.unique(np.nonzero(s)[0]).tolist()
+    assert {20, 29} <= set(rows) and not set(rows) & {23, 24, 25, 26}
+    assert s[21:29, 6:24, :].sum() == 0                    # interior, incl. outer L-R slices
+    assert D.boundary_surface_dice(ref, ref, 6, 1, 2, SP)["nsd"] == pytest.approx(1.0)
+
+
+def test_surface_dice_l5_s1_scores_upper_side_only():
+    ref = _sag_stack()
+    r = D.boundary_surface_dice(ref, ref, 6, 1, None, SP)
+    assert np.isnan(r["below"]) and r["nsd"] == pytest.approx(1.0)
+
+
+def test_fov_rule_only_skips_edge_structures_missing_from_reference():
+    ref = np.zeros((20, 10, 10), np.uint8)
+    ref[8:14, 2:8, 2:8] = 3
+    pred = ref.copy()
+    pred[0:5, 2:8, 2:8] = 2            # touches the top face; absent from reference
+    pred[15:18, 2:8, 2:8] = 4          # absent from reference, inside the volume
+    assert D.fov_cut(pred, ref, 2)
+    assert not D.fov_cut(pred, ref, 4)                 # a false positive still scores 0
+    assert not D.fov_cut(pred, ref, 3)                 # present in the reference
+    edge_ref = ref.copy(); edge_ref[0:2, 2:8, 2:8] = 2
+    assert not D.fov_cut(pred, edge_ref, 2)            # annotated at the edge: scored
