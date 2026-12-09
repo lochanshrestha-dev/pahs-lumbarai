@@ -183,10 +183,11 @@ def cut_stack(series, volume01, indices, point, half_mm: float, out_px: int):
     return np.round(np.clip(stack, 0, 1) * 255).astype(np.uint8), g, (cx, cy)
 
 
-def plane_line_on_slice(sag, k: int, ax, j: int):
+def plane_line_on_slice(sag, k: int, ax, j: int, centre=None, half_mm: float | None = None):
     """Where axial slice j of series ``ax`` cuts sagittal slice k of ``sag``: two
-    (x, y) pixel points on the sagittal slice at its left and right edges, or None
-    if the planes are parallel."""
+    (x, y) pixel points on the sagittal slice, at its left and right edges, or (with
+    ``centre`` and ``half_mm``) ``half_mm`` either side of the point of the line
+    nearest the centre's projection. None if the planes are parallel."""
     iop = _iops(sag)[k]
     r, c = np.asarray(iop[:3], float), np.asarray(iop[3:], float)
     dr, dc = sag.pixel_spacing
@@ -196,4 +197,14 @@ def plane_line_on_slice(sag, k: int, ax, j: int):
     if abs(b) < 1e-9:
         return None
     W = sag.image_shape[1]
-    return [(x, -(a * x + c0) / b) for x in (0.0, float(W - 1))]
+    ends = [np.array([x, -(a * x + c0) / b]) for x in (0.0, float(W - 1))]
+    if centre is None or half_mm is None:
+        return [tuple(e) for e in ends]
+    from .seg_crops import project_to_slice
+    q = np.array(project_to_slice(sag, k, centre))
+    u = ends[1] - ends[0]
+    u /= np.linalg.norm(u)
+    foot = ends[0] + ((q - ends[0]) @ u) * u
+    mm_per_px = float(np.hypot(u[0] * dc, u[1] * dr))
+    h = half_mm / mm_per_px
+    return [tuple(foot - h * u), tuple(foot + h * u)]

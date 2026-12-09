@@ -207,7 +207,7 @@ def study_job(job):
 
 
 # ---------------------------------------------------------------- sheets
-def make_sheets(images_root, man, stack_dir, review, sheet_dir, neighbours):
+def make_sheets(images_root, man, stack_dir, review, sheet_dir, neighbours, half):
     made = []
     centre = neighbours
     cache = {}
@@ -246,7 +246,8 @@ def make_sheets(images_root, man, stack_dir, review, sheet_dir, neighbours):
             lines = []
             for r in m[(m["stack"] == "ax_t2") & (m.status == "ok")].itertuples():
                 ax = S.load_series_any_shape(images_root, s, int(r.series_id), read_pixels=False)[int(r.stack_no)]
-                seg = T.plane_line_on_slice(sag, int(ref.slice_index), ax, int(r.slice_index))
+                seg = T.plane_line_on_slice(sag, int(ref.slice_index), ax, int(r.slice_index),
+                                            np.array([r.centre_x_mm, r.centre_y_mm, r.centre_z_mm]), half)
                 if seg:
                     lines.append((seg, r.level.replace("_", "-").upper(), LEVEL_COLOURS[r.level]))
             panels.append(dict(image=img, lines=lines,
@@ -255,8 +256,8 @@ def make_sheets(images_root, man, stack_dir, review, sheet_dir, neighbours):
             print(f"  scout {s}: {type(e).__name__}: {e}")
     if panels:
         made.append(scout_sheet(panels, sheet_dir / "nnunet_axial_scout.png",
-                                "Task 7: chosen axial slice per level on the midline sagittal T2 "
-                                "(nnU-Net pathway)"))
+                                "Task 7: chosen axial centre slice per level on the midline sagittal T2, "
+                                "drawn over the crop's +/-30 mm (nnU-Net pathway)"))
     return made
 
 
@@ -393,7 +394,7 @@ def main():
                                replace=False).tolist()) if val_ids else []
     sheets = []
     try:
-        sheets = make_sheets(images_root, man, stack_dir, review, out / "sheets", p["neighbours"])
+        sheets = make_sheets(images_root, man, stack_dir, review, out / "sheets", p["neighbours"], margin)
     except Exception as e:  # noqa: BLE001
         print(f"Sheets failed: {e!r}")
 

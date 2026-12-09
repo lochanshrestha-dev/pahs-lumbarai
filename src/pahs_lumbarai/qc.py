@@ -207,8 +207,10 @@ def scout_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float = 
         ax.imshow(p["image"], cmap="gray", vmin=0, vmax=1)
         H, W = p["image"].shape
         for (a, b), text, col in p["lines"]:
-            ax.plot([a[0], b[0]], [a[1], b[1]], color=col, lw=1.0)
-            ax.text(W - 2, b[1], text, color=col, fontsize=6, ha="right", va="bottom")
+            ax.plot([a[0], b[0]], [a[1], b[1]], color=col, lw=1.2)
+            ax.plot([(a[0] + b[0]) / 2], [(a[1] + b[1]) / 2], "o", color=col, ms=2.5)
+            ax.text(max(a[0], b[0]) + 3, b[1] if b[0] >= a[0] else a[1], text, color=col,
+                    fontsize=6, ha="left", va="center")
         ax.set_xlim(0, W - 1), ax.set_ylim(H - 1, 0)
         ax.set_title(p["label"], fontsize=7)
     if title:

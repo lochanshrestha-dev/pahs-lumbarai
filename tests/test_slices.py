@@ -76,6 +76,9 @@ def test_plane_line_on_sagittal():
     ax = fake_series([[0, 0, 20]], [AX])
     (x0, y0), (x1, y1) = T.plane_line_on_slice(sag, 0, ax, 0)
     assert y0 == pytest.approx(40) and y1 == pytest.approx(40)        # z = 60 - row -> row 40
+    # clipped to +/-10 mm around the centre's projection (row 40, col 30)
+    (x0, y0), (x1, y1) = T.plane_line_on_slice(sag, 0, ax, 0, np.array([0, -20.0, 25]), 10)
+    assert (x0, y0, x1, y1) == pytest.approx((20, 40, 40, 40))
     tilt = fake_series([[0, 0, 20]], [AX15])
     (x0, y0), (x1, y1) = T.plane_line_on_slice(sag, 0, tilt, 0)
     assert abs((y1 - y0) / (x1 - x0)) == pytest.approx(np.tan(np.radians(15)), rel=1e-6)
