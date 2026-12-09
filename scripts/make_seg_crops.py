@@ -42,7 +42,6 @@ Checks:
 """
 import argparse
 import sys
-from multiprocessing import Pool
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +57,7 @@ from pahs_lumbarai.coords_crops import MANIFEST_COLS, annotated_targets, load_co
 from pahs_lumbarai.dicom_io import SEQUENCES, load_descriptions, normalise, pixel_to_patient  # noqa: E402
 from pahs_lumbarai.labels import load_labels  # noqa: E402
 from pahs_lumbarai.nnunet import spider  # noqa: E402
+from pahs_lumbarai.parallel import pool_map as _pool_map  # noqa: E402
 from pahs_lumbarai.qc import points_sheet  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 
@@ -66,16 +66,6 @@ DESC_TO_SEQ = {v: k for k, v in SEQUENCES.items()}
 EXTRA_COLS = ["centroid_sequence", "centroid_series_id", "plane_dist_mm", "failure", "annotated"]
 
 
-def _pool_map(fn, jobs, workers):
-    try:
-        from tqdm import tqdm
-    except ImportError:
-        def tqdm(x, **k):
-            return x
-    if workers > 1:
-        with Pool(workers) as pool:
-            return list(tqdm(pool.imap(fn, jobs, chunksize=4), total=len(jobs), mininterval=20))
-    return [fn(j) for j in tqdm(jobs, mininterval=20)]
 
 
 # ---------------------------------------------------------------- workers
@@ -171,31 +161,7 @@ def crop_study_job(job):
 
 
 # ---------------------------------------------------------------- helpers
-def pick_series(cent: pd.DataFrame) -> dict:
-    """{(study, sequence): series_id} choosing, per study and sagittal sequence, the
-    series with the most discs found (then the most disc voxels)."""
-    discs = cent[cent.label.isin(spider.DISCS)]
-    score = discs.groupby(["study_id", "sequence", "series_id"]).agg(n=("label", "nunique"),
-                                                                     v=("n_vox", "sum"))
-    score = score.reset_index().sort_values(["n", "v"], ascending=False)
-    best = score.drop_duplicates(["study_id", "sequence"])
-    return {(int(r.study_id), r.sequence): int(r.series_id) for r in best.itertuples()}
-
-
-def cent_dicts(cent: pd.DataFrame) -> dict:
-    out = {}
-    for (st, se), g in cent[cent.status == "ok"].groupby(["study_id", "series_id"]):
-        out[(int(st), int(se))] = {int(r.label): (np.array([r.x, r.y, r.z]), int(r.n_vox))
-                                   for r in g.itertuples()}
-    return out
-
-
-def centroid_source(study, condition, chosen):
-    seq = S.CENTROID_SEQUENCE[condition]
-    for s in (seq, S.OTHER_SAGITTAL[seq]):
-        if (study, s) in chosen:
-            return s, chosen[(study, s)]
-    return None, None
+pick_series, cent_dicts, centroid_source = S.pick_series, S.cent_dicts, S.centroid_source
 
 
 def summarise_distances(d: pd.DataFrame, far_mm: float) -> pd.DataFrame:
@@ -467,7 +433,8 @@ def main():
                    len(off) == 25 and set(d[d.partition == "val"].coord_id).isdisjoint(set(train_off.coord_id)),
                    f"{len(off)} outputs, {len(train_off)} train coordinates"))
     n_ok = int((man.status == "ok").sum())
-    typed = man.status.isin([S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_TARGET, "centre outside image"])
+    typed = man.status.isin([S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_TARGET, S.F_NO_OFFSET,
+                             "centre outside image"])
     checks.append(("Every annotated train/val label has an nnU-Net crop or a typed failure",
                    len(man) == len(targets) and bool(((man.status == "ok") | typed).all()),
                    f"{n_ok} crops, {int(typed.sum())} typed failures, {len(targets)} labels"))

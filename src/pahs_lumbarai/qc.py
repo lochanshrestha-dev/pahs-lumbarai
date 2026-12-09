@@ -187,3 +187,34 @@ def levels_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float =
     fig.savefig(path, dpi=130)
     plt.close(fig)
     return Path(path)
+
+
+def scout_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float = 3.6):
+    """Task 7: lines on a sagittal slice where the chosen axial slices cut it.
+
+    panels: dicts with ``image`` (H, W, 0-1), ``label`` and ``lines``: list of
+    ([(x0, y0), (x1, y1)], text, colour)."""
+    plt = _plt()
+    n = len(panels)
+    nr = max(int(np.ceil(n / ncols)), 1)
+    fig, axes = plt.subplots(nr, ncols, figsize=(ncols * cell_in, nr * cell_in + 0.6), squeeze=False)
+    for k, ax in enumerate(axes.ravel()):
+        ax.set_xticks([]), ax.set_yticks([])
+        if k >= n:
+            ax.axis("off")
+            continue
+        p = panels[k]
+        ax.imshow(p["image"], cmap="gray", vmin=0, vmax=1)
+        H, W = p["image"].shape
+        for (a, b), text, col in p["lines"]:
+            ax.plot([a[0], b[0]], [a[1], b[1]], color=col, lw=1.0)
+            ax.text(W - 2, b[1], text, color=col, fontsize=6, ha="right", va="bottom")
+        ax.set_xlim(0, W - 1), ax.set_ylim(H - 1, 0)
+        ax.set_title(p["label"], fontsize=7)
+    if title:
+        fig.suptitle(title, fontsize=10, y=0.998)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.4 / (nr * cell_in + 0.6)))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return Path(path)

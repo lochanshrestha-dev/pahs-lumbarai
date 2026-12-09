@@ -54,6 +54,7 @@ F_NO_DISC = "no disc found"
 F_LEVEL_SHIFT = "level shift"
 F_FAR = "distance over threshold"
 F_NO_TARGET = "no target series"
+F_NO_OFFSET = "no offset learned for this output"
 
 
 # ---------------------------------------------------------------- volumes
@@ -187,6 +188,8 @@ def learn_offsets(rows: pd.DataFrame) -> pd.DataFrame:
 def centre_for(cents: dict, output: str, offsets: dict):
     """Predicted crop centre (patient mm) for one output from one series' centroids,
     or (None, failure). ``offsets``: {output: np.array([lr, ap, si])}."""
+    if output not in offsets:
+        return None, F_NO_OFFSET
     level = "_".join(output.split("_")[-2:])
     disc = DISC_OF_LEVEL[level]
     if disc not in cents:
@@ -274,6 +277,34 @@ def load_series_any_shape(images_root, study_id: int, series_id: int, read_pixel
 def main_stack(stacks: list):
     """The stack with the most slices (used for segmentation of a mixed-size series)."""
     return max(stacks, key=lambda s: len(s.positions))
+
+
+# ---------------------------------------------------------------- centroid tables
+def pick_series(cent: pd.DataFrame) -> dict:
+    """{(study, sequence): series_id} choosing, per study and sagittal sequence, the
+    series with the most discs found (then the most disc voxels)."""
+    discs = cent[cent.label.isin(spider.DISCS)]
+    score = discs.groupby(["study_id", "sequence", "series_id"]).agg(n=("label", "nunique"),
+                                                                     v=("n_vox", "sum"))
+    score = score.reset_index().sort_values(["n", "v"], ascending=False)
+    best = score.drop_duplicates(["study_id", "sequence"])
+    return {(int(r.study_id), r.sequence): int(r.series_id) for r in best.itertuples()}
+
+
+def cent_dicts(cent: pd.DataFrame) -> dict:
+    out = {}
+    for (st, se), g in cent[cent.status == "ok"].groupby(["study_id", "series_id"]):
+        out[(int(st), int(se))] = {int(r.label): (np.array([r.x, r.y, r.z]), int(r.n_vox))
+                                   for r in g.itertuples()}
+    return out
+
+
+def centroid_source(study, condition, chosen):
+    seq = CENTROID_SEQUENCE[condition]
+    for s in (seq, OTHER_SAGITTAL[seq]):
+        if (study, s) in chosen:
+            return s, chosen[(study, s)]
+    return None, None
 
 
 def case_name(study_id: int, series_id: int) -> str:

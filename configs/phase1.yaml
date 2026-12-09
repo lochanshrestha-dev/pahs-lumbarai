@@ -85,7 +85,18 @@ seg:
   mirroring: true        # test-time left-right mirroring, as in the held-out SPIDER check
   # Crop centre (PI, 9 Dec 2026, option A): disc centroid + per-output median offset in
   # the level's local frame, learned on train coordinates only, then frozen.
-  # Task 6 check (proposed 9 Dec 2026, not yet confirmed by the PI): every annotated
+  # Task 6 check (PI, 9 Dec 2026): every annotated
   # train/val label gets a crop or a typed failure; distances reported. A coordinate is a
   # failure if nearer another level's nnU-Net centre (level shift) or over far_mm away.
   far_mm: 15
+
+# Task 7: per-level Stage 2 bundles (PI, 9 Dec 2026): midline sag T2, left/right
+# parasagittal sag T1 (Task 4/6 crop code and centres), level-matched axial T2 from one
+# block, edge slice repeated. Margin, out_px and neighbours come from crops.
+slices:
+  axial_max_mm: 6.0           # no block with a slice this close to the level centre -> "no axial coverage"
+                              # (proposed, not yet confirmed by the PI; about half a disc height)
+  angle_tie_deg: 3.0          # blocks within this many degrees of the most parallel one: nearest wins
+  block_gap_factor: 1.6       # split a same-orientation group where a gap exceeds 1.6x its median gap
+  review_n_studies: 20        # random validation studies on the contact sheets (handover Task 7 check)
+  review_seed: 42
