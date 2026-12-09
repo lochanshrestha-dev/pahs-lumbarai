@@ -208,3 +208,33 @@ def plane_line_on_slice(sag, k: int, ax, j: int, centre=None, half_mm: float | N
     mm_per_px = float(np.hypot(u[0] * dc, u[1] * dr))
     h = half_mm / mm_per_px
     return [tuple(foot - h * u), tuple(foot + h * u)]
+
+
+LEVEL_COLOURS = {"l1_l2": "#e6194b", "l2_l3": "#f58231", "l3_l4": "#ffe119", "l4_l5": "#3cb44b",
+                 "l5_s1": "#4363d8"}
+
+
+def scout_panel(images_root, rows, half_mm: float):
+    """A scout for one study and pathway: the middle level's midline sag T2 centre
+    slice with each level's axial centre slice drawn over the crop's +/-half_mm.
+    ``rows``: that study's stack_manifest rows for one source. None without a
+    midline stack."""
+    from .dicom_io import normalise
+    from .seg_crops import load_series_any_shape
+
+    mid = rows[(rows["stack"] == "sag_t2_mid") & (rows.status == "ok")]
+    if mid.empty:
+        return None
+    ref = mid.iloc[len(mid) // 2]
+    s = int(ref.study_id)
+    sag = load_series_any_shape(images_root, s, int(ref.series_id))[int(ref.stack_no)]
+    k = int(ref.slice_index)
+    lines = []
+    for r in rows[(rows["stack"] == "ax_t2") & (rows.status == "ok")].itertuples():
+        ax = load_series_any_shape(images_root, s, int(r.series_id), read_pixels=False)[int(r.stack_no)]
+        seg = plane_line_on_slice(sag, k, ax, int(r.slice_index),
+                                  np.array([r.centre_x_mm, r.centre_y_mm, r.centre_z_mm]), half_mm)
+        if seg:
+            lines.append((seg, r.level.replace("_", "-").upper(), LEVEL_COLOURS[r.level]))
+    return dict(image=normalise(sag.volume)[k], lines=lines,
+                label=f"{s}: sag T2 slice {k + 1}, axial centre slices")

@@ -100,3 +100,10 @@ slices:
   block_gap_factor: 1.6       # split a same-orientation group where a gap exceeds 1.6x its median gap
   review_n_studies: 20        # random validation studies on the contact sheets (handover Task 7 check)
   review_seed: 42
+
+# Task 8: manual QC (PI, 9 Dec 2026): 100 random validation studies (not the Task 7
+# review studies), each shown once per pathway, blinded, random order; per level and
+# stack OK or a failure type. Reviewed on a local HTML page (scripts/make_qc_pages.py).
+qc:
+  n_studies: 100
+  seed: 42

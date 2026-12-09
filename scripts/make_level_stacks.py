@@ -53,8 +53,6 @@ PARTITIONS = ("train", "val")
 DESC_TO_SEQ = {v: k for k, v in SEQUENCES.items()}
 TYPED = {S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_OFFSET, T.F_NO_TARGET, T.F_NO_AXIAL, T.F_NO_COORD,
          T.F_OUTSIDE}
-LEVEL_COLOURS = {"l1_l2": "#e6194b", "l2_l3": "#f58231", "l3_l4": "#ffe119", "l4_l5": "#3cb44b",
-                 "l5_s1": "#4363d8"}
 
 
 def find_task6(cfg, margin: int) -> Path:
@@ -235,25 +233,13 @@ def make_sheets(images_root, man, stack_dir, review, sheet_dir, neighbours, half
     # scout: the nnU-Net axial planes drawn on the midline sagittal T2
     panels = []
     for s in review:
-        m = man[(man.study_id == s) & (man.source == "nnunet")]
-        mid = m[(m["stack"] == "sag_t2_mid") & (m.status == "ok")]
-        if mid.empty:
-            continue
-        ref = mid.iloc[len(mid) // 2]
         try:
-            sag = S.load_series_any_shape(images_root, s, int(ref.series_id))[int(ref.stack_no)]
-            img = normalise(sag.volume)[int(ref.slice_index)]
-            lines = []
-            for r in m[(m["stack"] == "ax_t2") & (m.status == "ok")].itertuples():
-                ax = S.load_series_any_shape(images_root, s, int(r.series_id), read_pixels=False)[int(r.stack_no)]
-                seg = T.plane_line_on_slice(sag, int(ref.slice_index), ax, int(r.slice_index),
-                                            np.array([r.centre_x_mm, r.centre_y_mm, r.centre_z_mm]), half)
-                if seg:
-                    lines.append((seg, r.level.replace("_", "-").upper(), LEVEL_COLOURS[r.level]))
-            panels.append(dict(image=img, lines=lines,
-                               label=f"{s}: sag T2 slice {int(ref.slice_index) + 1}, axial centre slices"))
+            pnl = T.scout_panel(images_root, man[(man.study_id == s) & (man.source == "nnunet")], half)
         except Exception as e:  # noqa: BLE001
             print(f"  scout {s}: {type(e).__name__}: {e}")
+            continue
+        if pnl:
+            panels.append(pnl)
     if panels:
         made.append(scout_sheet(panels, sheet_dir / "nnunet_axial_scout.png",
                                 "Task 7: chosen axial centre slice per level on the midline sagittal T2, "

@@ -229,3 +229,44 @@ def test_make_level_stacks_end_to_end(tmp_path):
     info = json.loads((res / "run_info.json").read_text())
     assert all(c["passed"] for c in info["checks"])
     assert len(list((res / "sheets").glob("*.png"))) == 2 * 4 + 1
+
+
+def test_qc_page_after_task7(tmp_path):
+    """Task 8: the QC page on the synthetic Task 7 run: one validation study, both
+    pathways, all cells present, script syntax valid."""
+    test_make_level_stacks_end_to_end(tmp_path)
+    cfg = yaml.safe_load((tmp_path / "cfg.yaml").read_text())
+    cfg["qc"] = {"n_studies": 1, "seed": 1}
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_qc_pages.py"), "--config",
+                        str(tmp_path / "cfg.yaml")], capture_output=True, text=True, cwd=tmp_path)
+    # the only validation study (201) was on the Task 7 sheets, so it is excluded and the
+    # QC set is empty: that fails
+    assert r.returncode != 0 and "0 validation studies" in r.stdout, r.stdout + r.stderr
+    q = tmp_path / "out" / "qc_m30"
+    info = json.loads((tmp_path / "out" / "level_stacks_m30" / "run_info.json").read_text())
+    assert info["review_studies"] == [201]
+    # without the exclusion (no Task 7 run_info), study 201 gets two screens
+    (tmp_path / "out" / "level_stacks_m30" / "run_info.json").unlink()
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_qc_pages.py"), "--config",
+                        str(tmp_path / "cfg.yaml")], capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cs = pd.read_csv(q / "qc_cases.csv")
+    assert sorted(cs.source) == ["coords", "nnunet"] and set(cs.study_id) == {201}
+    html = (q / "qc.html").read_text()
+    data = json.loads(html.split("const DATA = ", 1)[1].split(";\nconst KEY", 1)[0])
+    assert len(data["screens"]) == 2
+    for s in data["screens"]:
+        assert set(s["cells"]) == set(data["levels"]) and len(data["levels"]) == 5
+        for lv, row in s["cells"].items():
+            assert set(row) == set(T.STACKS)
+            for c in row.values():
+                assert ("img" in c and (q / c["img"]).is_file()) or "missing" in c
+        assert s["scout"] and (q / s["scout"]).is_file()
+    # the hidden pathway is not printed anywhere on screen
+    assert "nnunet" not in html.split("<script>")[0]
+    js = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    node = shutil.which("node")
+    if node:
+        (tmp_path / "page.js").write_text(js)
+        assert subprocess.run([node, "--check", str(tmp_path / "page.js")]).returncode == 0
