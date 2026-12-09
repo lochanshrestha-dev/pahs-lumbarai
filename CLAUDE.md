@@ -66,7 +66,8 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **Level shifts (PI, 9 Dec 2026).** No correction or relabelling of nnU-Net levels from RSNA labels (that would let the reference into the localizer, against option A). Studies with ≥4 levels shifted (63 train, 10 val in the first Task 6 run) are reviewed on the level-shift sheets, classified by the PI (transitional vertebra / nnU-Net error / RSNA labelling error), and flagged in the Stage 2 analysis so QWK is reported with and without them.
 
 - **Task 7 design (PI, 9 Dec 2026).** (1) Stage 2 input = one bundle per study × disc level, shared by all five conditions: midline sag T2, left and right parasagittal sag T1, level-matched axial T2. (2) Sagittal stacks = 5 adjacent slices, cut with the Task 4/6 code at ±30 mm (so they are the canal / foramen crops). (3) Axial: the block most parallel to the disc with a slice near the level centre; 5 slices from that block only, edge slice repeated; no block within reach → "no axial coverage", axial branch masked. (4) Parasagittal centres = Task 6 foramen centres (nnU-Net) or the RSNA foramen coordinate (reference). Both pathways built; the reference never borrows from the localizer.
-- **Not yet confirmed by the PI:** `slices.axial_max_mm` = 6 mm (no block with a slice this close to the level centre → no axial coverage) and the 3° angle tie.
+- **Axial reach (PI, 9 Dec 2026).** `slices.axial_max_mm` = 6 mm: no axial block with a slice this close to the level centre → "no axial coverage". Chosen over 3 mm after the first Task 7 run (median chosen-slice distance 1.1 mm; 3 mm would have dropped 0.5–1.5% more nnU-Net axial stacks per level).
+- **Not yet confirmed by the PI:** the 3° angle tie between axial blocks (`slices.angle_tie_deg`).
 
 ## Task 7
 
