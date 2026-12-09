@@ -158,6 +158,39 @@ def test_make_seg_crops_end_to_end(tmp_path):
     assert all(ch["passed"] for ch in info["checks"])
     assert list((res / "sheets").glob("*.png"))
 
+    # level-shift review: study 201 (T2 one level high, 3 levels shifted) is listed with
+    # the shift on its T2 centroids only, and drawn
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/review_level_shifts.py"),
+                        "--config", str(tmp_path / "cfg.yaml"), "--partitions", "val,train",
+                        "--min-levels", "3"], capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    rev = pd.read_csv(out / "level_shift_review" / "level_shift_review.csv",
+                      keep_default_na=False)
+    assert list(rev.study_id) == [201] and rev.iloc[0].partition == "val"
+    assert rev.iloc[0].shifted_t1_centroid.startswith("0/")
+    assert rev.iloc[0].error == "" and rev.iloc[0].verdict == ""
+    assert (out / "level_shift_review" / "sheets" / "val_p1.png").is_file()
+    bad = subprocess.run([sys.executable, str(ROOT / "scripts/review_level_shifts.py"),
+                          "--config", str(tmp_path / "cfg.yaml"), "--partitions", "test"],
+                         capture_output=True, text=True, cwd=tmp_path)
+    assert bad.returncode != 0 and "never read" in (bad.stdout + bad.stderr)
+
+
+def test_mask_on_series_round_trip(tmp_path):
+    """A label written in series voxels survives LPS reorientation and comes back
+    on the same DICOM slice, row and column."""
+    write_series(tmp_path, 3, 31, 10, SAG, 4.0, instance_order=list(range(10, 0, -1)))
+    s = load_series(tmp_path, 3, 31)
+    lab = np.zeros(s.volume.shape, np.float32)
+    lab[6, 30, 70] = 8
+    s.volume = lab
+    img, _ = S.series_to_image(s)
+    seg = sitk.Cast(img, sitk.sitkUInt8)
+    back = S.mask_on_series(seg, s)
+    assert back.shape == lab.shape and back[6, 30, 70] == 8 and back.sum() == 8
+    p = pixel_to_patient(s, 6, 70, 30)
+    assert np.allclose(S.project_to_slice(s, 6, p), (70, 30), atol=1e-4)
+
 
 def test_segment_script_conversion(tmp_path):
     """The GPU script's conversion step: LPS NIfTI, same patient coordinates."""

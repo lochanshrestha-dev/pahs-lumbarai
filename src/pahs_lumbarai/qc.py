@@ -127,3 +127,62 @@ def points_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float =
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return Path(path)
+
+
+# nnU-Net label colours for level review: L1-L5 distinct, discs one colour, canal faint
+LABEL_COLOURS = {1: "#e6194b", 2: "#f58231", 3: "#ffe119", 4: "#3cb44b", 5: "#4363d8",
+                 6: "#f032e6", 7: "#f032e6", 8: "#f032e6", 9: "#f032e6", 10: "#f032e6",
+                 11: "#46f0f0", 12: "#a9a9a9", 13: "#808080"}
+
+
+def levels_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float = 3.6,
+                 alpha: float = 0.35):
+    """Task 6 level review: a sagittal slice with the nnU-Net label map over it, the
+    names of the nnU-Net structures, and the RSNA coordinates with their levels.
+
+    panels: dicts with ``image`` (H, W, 0-1), ``mask`` (H, W, Task 5 labels),
+    ``names``: list of (x, y, text, label) for nnU-Net structures, ``points``: list of
+    (x, y, text) RSNA coordinates, and ``label`` (panel title)."""
+    from matplotlib.colors import to_rgb
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    plt = _plt()
+    n = len(panels)
+    nr = max(int(np.ceil(n / ncols)), 1)
+    fig, axes = plt.subplots(nr, ncols, figsize=(ncols * cell_in, nr * cell_in + 0.9),
+                             squeeze=False)
+    for k, ax in enumerate(axes.ravel()):
+        ax.set_xticks([]), ax.set_yticks([])
+        if k >= n:
+            ax.axis("off")
+            continue
+        p = panels[k]
+        ax.imshow(p["image"], cmap="gray", vmin=0, vmax=1)
+        m = np.asarray(p["mask"])
+        over = np.zeros(m.shape + (4,), np.float32)
+        for lab, col in LABEL_COLOURS.items():
+            sel = m == lab
+            if sel.any():
+                over[sel] = (*to_rgb(col), alpha * (0.5 if lab == 11 else 1.0))
+        ax.imshow(over, interpolation="nearest")
+        for x, y, text, lab in p.get("names", []):
+            ax.text(x, y, text, color=LABEL_COLOURS.get(lab, "white"), fontsize=6,
+                    fontweight="bold", ha="right", va="center")
+        for x, y, text in p.get("points", []):
+            ax.plot([x], [y], ls="none", marker="o", mfc="none", color="#00e676", ms=5, mew=1.1)
+            ax.text(x + 5, y, text, color="#00e676", fontsize=5.5, va="center")
+        ax.set_title(p["label"], fontsize=6.5)
+    handles = [Patch(color=LABEL_COLOURS[i], label=f"nnU-Net L{i}") for i in range(1, 6)]
+    handles += [Patch(color=LABEL_COLOURS[6], label="nnU-Net disc"),
+                Patch(color=LABEL_COLOURS[12], label="nnU-Net T12 and above"),
+                Line2D([], [], ls="none", marker="o", mfc="none", color="#00e676",
+                       label="RSNA coordinate")]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=7, frameon=False)
+    if title:
+        fig.suptitle(title, fontsize=10)
+    fig.tight_layout(rect=(0, 0.035, 1, 1))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return Path(path)

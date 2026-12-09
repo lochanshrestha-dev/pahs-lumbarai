@@ -57,8 +57,10 @@ F_NO_TARGET = "no target series"
 
 
 # ---------------------------------------------------------------- volumes
-def series_to_image(series):
-    """A dicom_io.Series (pixels loaded) as a SimpleITK image in LPS axis order.
+def series_to_image(series, orient: bool = True):
+    """A dicom_io.Series (pixels loaded) as a SimpleITK image in LPS axis order
+    (``orient=False``: in the series' own (slice, row, col) order, for mapping a
+    label map back onto the DICOM slices).
 
     Array axes of the series are (slice, row, col). Columns run along
     IOP[:3], rows along IOP[3:], slices along the normal. Returns (image,
@@ -89,7 +91,25 @@ def series_to_image(series):
             "gap_spread_mm": round(float(gaps.max() - gaps.min()), 3) if n > 1 else 0.0,
             "max_ipp_dev_mm": round(dev, 3), "max_iop_diff": round(tilt, 4),
             "regular_grid": bool(dev <= 1.0 and tilt <= 1e-3)}
-    return sitk.DICOMOrient(img, "LPS"), geom
+    return (sitk.DICOMOrient(img, "LPS") if orient else img), geom
+
+
+def mask_on_series(seg_img, series) -> np.ndarray:
+    """An nnU-Net label map (LPS) resampled onto the series' own grid: uint8 array
+    (slice, row, col) aligned with ``series.volume``."""
+    import SimpleITK as sitk
+
+    ref, _ = series_to_image(series, orient=False)
+    out = sitk.Resample(seg_img, ref, sitk.Transform(), sitk.sitkNearestNeighbor, 0, sitk.sitkUInt8)
+    return sitk.GetArrayFromImage(out)
+
+
+def project_to_slice(series, k: int, point) -> tuple[float, float]:
+    """(col x, row y) of a patient-mm point projected onto slice k."""
+    iop = series.iops[k] if series.iops is not None else series.iop
+    v = np.asarray(point, float) - series.ipp[k]
+    dr, dc = series.pixel_spacing
+    return float(v @ iop[:3] / dc), float(v @ iop[3:] / dr)
 
 
 def label_centroids(seg_img, labels=range(1, 14)) -> dict:
