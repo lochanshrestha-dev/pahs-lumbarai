@@ -50,7 +50,10 @@ def write_series(root, study, series, n, iop, step, instance_order=None, tilt_fr
         ds.PhotometricInterpretation = "MONOCHROME2"
         img = (np.add.outer(np.arange(shape[0]), np.arange(shape[1])) % 50 + 10 * k).astype(np.uint16)
         ds.PixelData = img.tobytes()
-        ds.save_as(d / f"{inst}.dcm", enforce_file_format=True)
+        try:
+            ds.save_as(d / f"{inst}.dcm", enforce_file_format=True)     # pydicom 3
+        except TypeError:
+            ds.save_as(d / f"{inst}.dcm", write_like_original=False)    # pydicom 2
 
 
 # ---------------------------------------------------------------- unit tests

@@ -64,7 +64,7 @@ def find_previous_results(search_root: Path, dataset: str, trainer: str,
     root = Path(search_root)
     if not root.is_dir():
         return None
-    hits = sorted(root.glob(f"**/nnUNet_results/{dataset}/{trainer}__nnUNetPlans__{configuration}"))
+    hits = find_all(root, f"nnUNet_results/{dataset}/{trainer}__nnUNetPlans__{configuration}")
     if not hits:
         return None
     rank = {"final": 3, "latest": 2, "best": 1, "none": 0}
@@ -103,3 +103,32 @@ def link_tree(src: Path, dst: Path) -> int:
             q.symlink_to(p)
             n += 1
     return n
+
+
+SKIP_DIRS = {"train_images", "test_images"}     # RSNA DICOM trees: never walked
+
+
+def find_all(search_root: Path, rel: str, max_depth: int = 7) -> list[Path]:
+    """Every folder ending in ``rel`` under a Kaggle input root, at most max_depth
+    folders below it. Does not descend into the competition's DICOM folders, so it
+    stays fast when LumbarDISC is attached."""
+    import os
+
+    root = Path(search_root)
+    if not root.is_dir():
+        return []
+    hits, frontier = [], [root]
+    for _ in range(max_depth + 1):
+        for d in frontier:
+            if (d / rel).is_dir():
+                hits.append(d / rel)
+        nxt = []
+        for d in frontier:
+            try:
+                with os.scandir(d) as it:
+                    nxt += [Path(e.path) for e in it
+                            if e.is_dir(follow_symlinks=False) and e.name not in SKIP_DIRS]
+            except OSError:
+                continue
+        frontier = nxt
+    return sorted(set(hits))

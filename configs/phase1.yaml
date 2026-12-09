@@ -73,3 +73,16 @@ nnunet:
   # Counts seen when the Kaggle upload was inspected (7 Dec 2026). The conversion
   # check fails if the data differ.
   expected: {volumes: 447, patients: 218, training: 360, validation: 87}
+
+# Task 6: nnU-Net on LumbarDISC (train and validation; test at the end of Phase 1)
+seg:
+  hours: 10.5            # GPU session: no new chunk starts after this; resume next session
+  chunk: 60              # series converted and segmented per chunk
+  workers: 4             # DICOM conversion processes
+  mirroring: true        # test-time left-right mirroring, as in the held-out SPIDER check
+  # Crop centre (PI, 9 Dec 2026, option A): disc centroid + per-output median offset in
+  # the level's local frame, learned on train coordinates only, then frozen.
+  # Task 6 check (proposed 9 Dec 2026, not yet confirmed by the PI): every annotated
+  # train/val label gets a crop or a typed failure; distances reported. A coordinate is a
+  # failure if nearer another level's nnU-Net centre (level shift) or over far_mm away.
+  far_mm: 15

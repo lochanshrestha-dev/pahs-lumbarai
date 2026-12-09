@@ -90,3 +90,40 @@ def context_sheet(panels, margins, path, title: str = "", ncols: int = 4, cell_i
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return Path(path)
+
+
+def points_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float = 3.2):
+    """Task 6: the RSNA coordinate and the nnU-Net crop centre on one slice.
+
+    panels: dicts with ``image``, ``label`` and ``points``: list of (x, y, text, kind),
+    kind "coord" (green circle) or "nnunet" (red cross)."""
+    plt = _plt()
+    n = len(panels)
+    nr = max(int(np.ceil(n / ncols)), 1)
+    fig, axes = plt.subplots(nr, ncols, figsize=(ncols * cell_in, nr * cell_in + 0.7),
+                             squeeze=False)
+    style = {"coord": dict(marker="o", mfc="none", color="#00e676", ms=6, mew=1.2),
+             "nnunet": dict(marker="+", color="red", ms=8, mew=1.2)}
+    for k, ax in enumerate(axes.ravel()):
+        ax.set_xticks([]), ax.set_yticks([])
+        if k >= n:
+            ax.axis("off")
+            continue
+        p = panels[k]
+        ax.imshow(p["image"], cmap="gray")
+        for x, y, text, kind in p["points"]:
+            ax.plot([x], [y], ls="none", **style[kind])
+            if text:
+                ax.text(x + 4, y, text, color=style[kind]["color"], fontsize=5, va="center")
+        ax.set_title(p["label"], fontsize=7)
+    from matplotlib.lines import Line2D
+    fig.legend([Line2D([], [], ls="none", **style["coord"]), Line2D([], [], ls="none", **style["nnunet"])],
+               ["RSNA coordinate", "nnU-Net centre"], loc="lower center", ncol=2, fontsize=8,
+               frameon=False)
+    if title:
+        fig.suptitle(title, fontsize=10)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return Path(path)

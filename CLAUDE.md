@@ -41,7 +41,8 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 | 3 Metrics and bootstrap | PASSED (D2 done). See the decision below |
 | 4 Coordinate crops | PASSED on Kaggle (6 Dec, c5a83f2, `--final`): ±30 mm crop set for train and validation, 41,420 / 41,420 coordinates cropped and saved, 123 labels without a coordinate as accepted, every L5–S1 point in its crop (old 20–80% crop kept 93.7%). D3 done for train/val; test crops are cut at the end of Phase 1 |
 | 5 SPIDER and nnU-Net | **PASSED on Kaggle** (9 Dec, 4d223a9, notebook `kaggle-phase1-task5-score` v1, CPU, scoring the session-2 predictions; 90 tests passed). Held-out SPIDER (87 volumes): vertebrae 0.904 (0.900 as scored, without the field-of-view rule), discs 0.855 (0.852), canal 0.920; boundary surface Dice 0.856 / 0.861 / 0.866 / 0.893 / 0.882 (L1–L2 … L5–S1), no fallback. Band Dice 0.71–0.81, reported only. The first scoring (8 Dec) failed under the old band Dice; see the 9 Dec decisions. Model: `kaggle-phase1-task5-train` output (fold 0, checkpoint_final, 250 epochs). Known failure: SPIDER_107, sacralised L5 called sacrum, all levels one too high |
-| 6–8 | not started |
+| 6 nnU-Net on LumbarDISC | Code written and tested on synthetic data (9 Dec): `seg_crops.py`, `scripts/segment_lumbardisc.py` (GPU), `scripts/make_seg_crops.py` (CPU), notebooks `kaggle_phase1_task6_seg` and `kaggle_phase1_task6_crops`. Not yet run on Kaggle |
+| 7–8 | not started |
 
 ## Decisions made
 
@@ -56,7 +57,18 @@ Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/refere
 - **SPIDER_107 (PI, 9 Dec 2026): sacralised L5.** SPIDER's numbering is right; the nnU-Net called the sacralised L5 sacrum and labelled every level one too high on all three sequences. A real model error, kept in the held-out scores. Task 6's per-level centroid-to-coordinate distance will show this failure on RSNA as an error of about one level height; list transitional cases there.
 - **Field-of-view rule (PI, 9 Dec 2026).** A structure absent from the reference whose prediction touches the edge of the volume is not scored (`dice.fov_cut`). Set after seeing the result: SPIDER_035_t2 is a short-FOV T2 whose reference labels only L3–L5, so the model's correct L1/L2 scored 0. On held-out SPIDER it drops only 035_t2's L1, L2, L1–L2, L2–L3. Both numbers are reported: vertebrae 0.8997 as scored, 0.904 under the rule; discs 0.852 / 0.855. The checks use the rule.
 - **Training budget (PI, 7 Dec 2026).** One fold (fold 0 of 5 patient-grouped folds), 3d_fullres, 250 epochs. Held-out set is SPIDER's own `validation` subset (87 volumes, never trained on). More epochs or folds only if Dice falls short.
+- **Task 6 crop centre (PI, 9 Dec 2026): option A.** Centre = nnU-Net disc centroid + a fixed offset per output (condition × level) in the level's local L-R / A-P / S-I frame (S-I along the line joining the vertebrae above and below). Offsets = median of (RSNA coordinate − disc centroid) on the **train** partition only, then frozen and used unchanged on validation, test and PAHS; no patient's own coordinate places that patient's crop. Rejected: segmentation-only geometry rules (B), disc centroid for every condition (C; puts foraminal crops on the midline).
+- **Not yet confirmed by the PI:** Task 6 check = every annotated train/val label gets an nnU-Net crop or a typed failure (no sagittal series, no disc, level shift = coordinate nearer another level's nnU-Net centre, distance > 15 mm); distances reported per level, sequence and condition; no accuracy threshold (the localizer's pre-registered test is the Stage 2 QWK gap > 0.05).
 - **Not yet confirmed by the PI:** "near 0.92 / 0.86" is checked as within 0.02 (`nnunet.dice_tolerance`).
+
+## Task 6
+
+As built (`seg_crops.py`, `scripts/segment_lumbardisc.py`, `scripts/make_seg_crops.py`; notebooks `kaggle_phase1_task6_seg` (GPU, resumes across sessions like Task 5) and `kaggle_phase1_task6_crops` (CPU)):
+- Every Sagittal T1 and T2/STIR series of train and validation is segmented (never test). Each series becomes an LPS volume (`series_to_image`: columns along IOP[:3], rows along IOP[3:], slices along the normal, origin at the first slice by position; departures from a regular grid are flagged in `series_info.csv`, not corrected). A series with mixed matrix sizes is segmented on its largest stack.
+- Disc centroid source per condition: canal and subarticular from sag T2, foramina from sag T1; the other sagittal series if that one is missing. Per study and sequence, the series with the most discs found is used.
+- Crops: same code as Task 4 (`crop_window`, `sample_square`, `neighbour_indices`) at the locked ±30 mm, on the slice of the condition's series nearest the centre (each slice tested with its own orientation, so tilted axial blocks are handled). Output `seg_crops_m30/` with the Task 4 manifest columns (source "nnunet") plus centroid provenance and failure type; crop key `<output>__nnunet__m30`.
+- SPIDER has no STIR; results are reported by centroid sequence. T1 vs T2 disc centroid agreement is reported per level.
+- Kaggle input search (`run.find_all`) never walks `train_images`/`test_images`, so attaching the competition doesn't slow the model lookup.
 
 ## Task 5
 

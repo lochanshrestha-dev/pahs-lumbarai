@@ -28,7 +28,10 @@ def _write_series(root, study, series, order):
         ds.PixelRepresentation = 0
         ds.PhotometricInterpretation = "MONOCHROME2"
         ds.PixelData = np.full((8, 8), k, np.uint16).tobytes()
-        ds.save_as(d / f"{inst}.dcm", enforce_file_format=True)
+        try:
+            ds.save_as(d / f"{inst}.dcm", enforce_file_format=True)     # pydicom 3
+        except TypeError:
+            ds.save_as(d / f"{inst}.dcm", write_like_original=False)    # pydicom 2
 
 
 def test_sorted_by_position_not_instance(tmp_path):

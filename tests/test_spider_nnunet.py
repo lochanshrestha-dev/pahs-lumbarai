@@ -332,3 +332,11 @@ def test_fov_rule_only_skips_edge_structures_missing_from_reference():
     assert not D.fov_cut(pred, ref, 3)                 # present in the reference
     edge_ref = ref.copy(); edge_ref[0:2, 2:8, 2:8] = 2
     assert not D.fov_cut(pred, edge_ref, 2)            # annotated at the edge: scored
+
+
+def test_find_all_skips_dicom_trees(tmp_path):
+    (tmp_path / "notebooks/u/k/outputs/seg_lumbardisc/seg").mkdir(parents=True)
+    (tmp_path / "competitions/rsna/train_images/1/2/seg_lumbardisc/seg").mkdir(parents=True)
+    hits = run.find_all(tmp_path, "seg_lumbardisc/seg")
+    assert hits == [tmp_path / "notebooks/u/k/outputs/seg_lumbardisc/seg"]
+    assert run.find_all(tmp_path / "missing", "x") == []
