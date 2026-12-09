@@ -168,6 +168,7 @@ def test_make_seg_crops_end_to_end(tmp_path):
                       keep_default_na=False)
     assert list(rev.study_id) == [201] and rev.iloc[0].partition == "val"
     assert rev.iloc[0].shifted_t1_centroid.startswith("0/")
+    assert rev.iloc[0].pattern == "T2-placed conditions only"
     assert rev.iloc[0].error == "" and rev.iloc[0].verdict == ""
     assert (out / "level_shift_review" / "sheets" / "val_p1.png").is_file()
     bad = subprocess.run([sys.executable, str(ROOT / "scripts/review_level_shifts.py"),
@@ -208,3 +209,17 @@ def test_segment_script_conversion(tmp_path):
     assert arr[idx[2], idx[1], idx[0]] == s.volume[3, 20, 50]
     bad = G.convert((str(tmp_path), 7, 99, "sag_t2", str(tmp_path / "x.nii.gz")))
     assert bad["status"].startswith("error")
+
+
+def test_shift_pattern():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import review_level_shifts as R
+    z = dict.fromkeys(R.SHORT, 0)
+    assert R.shift_pattern({**z, "left_neural_foraminal_narrowing": 4}) == R.P_ONE_SIDE
+    assert R.shift_pattern({**z, "right_subarticular_stenosis": 4}) == R.P_ONE_SIDE
+    assert R.shift_pattern({**z, "spinal_canal_stenosis": 4}) == R.P_T2
+    assert R.shift_pattern({**z, "spinal_canal_stenosis": 4, "left_subarticular_stenosis": 4}) == R.P_T2
+    assert R.shift_pattern({**z, "left_neural_foraminal_narrowing": 2,
+                            "right_neural_foraminal_narrowing": 3}) == R.P_T1
+    assert R.shift_pattern({**z, "spinal_canal_stenosis": 3,
+                            "right_neural_foraminal_narrowing": 4}) == R.P_BOTH

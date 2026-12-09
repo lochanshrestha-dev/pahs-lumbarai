@@ -63,6 +63,31 @@ def find_dir(cfg, local: Path, rel: str, needed: str, what: str) -> Path:
     return hits[0]
 
 
+SHORT = {"spinal_canal_stenosis": "canal", "left_neural_foraminal_narrowing": "L foramen",
+         "right_neural_foraminal_narrowing": "R foramen", "left_subarticular_stenosis": "L subart",
+         "right_subarticular_stenosis": "R subart"}
+# Patterns of the shifted conditions. nnU-Net gives one label map per sagittal series,
+# used for both sides, so neither an nnU-Net error nor a transitional vertebra can
+# shift one side alone: "one side only" points at the RSNA labels of that side.
+# T2 centroids place canal and subarticular, T1 centroids the foramina.
+P_ONE_SIDE = "one side only"
+P_T2 = "T2-placed conditions only"
+P_T1 = "T1-placed (foramina) only"
+P_BOTH = "T1 and T2"
+
+
+def shift_pattern(n_by: dict) -> str:
+    hit = {c for c, n in n_by.items() if n > 0}
+    t2 = {"spinal_canal_stenosis", "left_subarticular_stenosis", "right_subarticular_stenosis"}
+    if len(hit) == 1 and not hit & {"spinal_canal_stenosis"}:
+        return P_ONE_SIDE
+    if hit <= t2:
+        return P_T2
+    if not hit & t2:
+        return P_T1
+    return P_BOTH
+
+
 def select_studies(d: pd.DataFrame, min_levels: int) -> pd.DataFrame:
     """One row per study with shifted coordinates at >= min_levels distinct levels."""
     order = {lv: i for i, lv in enumerate(LEVELS)}
@@ -88,11 +113,15 @@ def select_studies(d: pd.DataFrame, min_levels: int) -> pd.DataFrame:
         mapping = "; ".join(f"RSNA {LEVEL_TEXT[lv]} = nnU-Net {LEVEL_TEXT[LEVELS[order[lv] + step]]}"
                             for lv in sorted(g.level.unique(), key=order.get)
                             if 0 <= order[lv] + step < len(LEVELS))
-        rows.append(dict(study_id=int(study), partition=part, n_levels_shifted=g.level.nunique(),
+        n_by = {c: int((g.condition == c).sum()) for c in SHORT}
+        rows.append(dict(study_id=int(study), partition=part, pattern=shift_pattern(n_by),
+                         shifted_by_condition=" ".join(
+                             f"{SHORT[c]} {n_by[c]}/{int((all_c.condition == c).sum())}" for c in SHORT),
+                         n_levels_shifted=g.level.nunique(),
                          n_coords_shifted=len(g), n_coords=len(all_c), usual_step=step,
                          shifted_t2_centroid=by_seq["sag_t2"], shifted_t1_centroid=by_seq["sag_t1"],
                          mapping=mapping))
-    cols = ["study_id", "partition", "n_levels_shifted", "n_coords_shifted", "n_coords",
+    cols = ["study_id", "partition", "pattern", "shifted_by_condition", "n_levels_shifted", "n_coords_shifted", "n_coords",
             "usual_step", "shifted_t2_centroid", "shifted_t1_centroid", "mapping"]
     return pd.DataFrame(rows, columns=cols).sort_values(["partition", "study_id"]).reset_index(drop=True)
 
@@ -181,7 +210,8 @@ def main():
                     try:
                         p, k, n = panel(images_root, seg_files[S.case_name(r.study_id, sid)],
                                         ds[ds.centroid_series_id == sid], seq, sid)
-                        p["label"] = (f"{r.study_id} {'T2' if seq == 'sag_t2' else 'T1'} / {sid}, "
+                        p["label"] = (f"{r.study_id} [{r.pattern}] "
+                                      f"{'T2' if seq == 'sag_t2' else 'T1'} / {sid}, "
                                       f"slice {k + 1} of {n}\nshifted: "
                                       f"{r.shifted_t2_centroid if seq == 'sag_t2' else r.shifted_t1_centroid}")
                         panels.append(p)
@@ -198,7 +228,8 @@ def main():
 
     pd.set_option("display.width", 220)
     pd.set_option("display.max_colwidth", 120)
-    print("\n" + sel[["study_id", "partition", "n_levels_shifted", "usual_step",
+    print("\nPatterns:\n" + sel.groupby("partition").pattern.value_counts().to_string())
+    print("\n" + sel[["study_id", "partition", "pattern", "shifted_by_condition", "usual_step",
                       "shifted_t2_centroid", "shifted_t1_centroid", "mapping", "error"]].to_string(index=False))
     checks = [("Only train/validation studies read", bool(set(sel.partition) <= set(ALLOWED)),
                f"{sorted(set(sel.partition))}"),

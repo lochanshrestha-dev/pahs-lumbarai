@@ -179,9 +179,10 @@ def levels_sheet(panels, path, title: str = "", ncols: int = 4, cell_in: float =
                 Line2D([], [], ls="none", marker="o", mfc="none", color="#00e676",
                        label="RSNA coordinate")]
     fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=7, frameon=False)
+    top = 1 - 0.5 / (nr * cell_in + 0.9)
     if title:
-        fig.suptitle(title, fontsize=10)
-    fig.tight_layout(rect=(0, 0.035, 1, 1))
+        fig.suptitle(title, fontsize=10, y=0.998)
+    fig.tight_layout(rect=(0, 0.035, 1, top))
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=130)
     plt.close(fig)
