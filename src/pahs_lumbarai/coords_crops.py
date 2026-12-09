@@ -55,11 +55,19 @@ MANIFEST_COLS = [
 ]
 
 
+# RSNA placeholder points (PI, 9 Dec 2026): coordinates within this many pixels of the
+# top-left corner in both x and y mark no anatomy (8 canal points in train/val, all at
+# about (5, 5)). They are treated as missing: no reference crop, not used for the
+# Task 6 offsets or distances. The label's grade is kept.
+PLACEHOLDER_PX = 6.0
+
+
 def load_coordinates(path, descriptions: pd.DataFrame | None = None) -> pd.DataFrame:
     """Read the coordinate file and add our names.
 
     Adds ``coord_id`` (row number in the file, a stable key), ``condition``,
-    ``level``, ``output`` (one of LABEL_COLS), ``expected_sequence`` and, if
+    ``level``, ``output`` (one of LABEL_COLS), ``placeholder`` (a corner point, see
+    PLACEHOLDER_PX), ``expected_sequence`` and, if
     descriptions are given, ``series_description`` / ``sequence``.
     """
     raw = pd.read_csv(path)
@@ -79,6 +87,7 @@ def load_coordinates(path, descriptions: pd.DataFrame | None = None) -> pd.DataF
     })
     df["output"] = df.condition + "_" + df.level
     assert df.output.isin(LABEL_COLS).all()
+    df["placeholder"] = (df.x <= PLACEHOLDER_PX) & (df.y <= PLACEHOLDER_PX)
     df["expected_sequence"] = df.condition.map(EXPECTED_SEQUENCE)
     if descriptions is not None:
         d = descriptions[["study_id", "series_id", "series_description"]].drop_duplicates()

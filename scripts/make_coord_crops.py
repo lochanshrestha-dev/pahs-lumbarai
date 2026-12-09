@@ -21,7 +21,8 @@ Outputs in out_dir/coord_crops/:
   crop_manifest.csv     one row per coordinate x margin
   coverage_by_level.csv partition x condition x level x margin
   margin_summary.csv    partition x level x margin, all conditions pooled
-  missing_coordinates.csv  annotated labels with no coordinate row (also in the
+  placeholder_coordinates.csv  RSNA corner points (x, y <= 6 px) treated as missing
+  missing_coordinates.csv  annotated labels with no usable coordinate row (also in the
                         manifest, status "no coordinate in RSNA file", no crop)
   errors.csv            coordinates that could not be cropped, with the reason
   crops/<study>/<series>.npz   uint8 [2*neighbours+1, out_px, out_px] per crop
@@ -60,6 +61,7 @@ from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 
 PARTITIONS = ("train", "val")       # never test in Task 4
 NO_COORD = "no coordinate in RSNA file"
+PLACEHOLDER = "placeholder coordinate in RSNA file"
 INT_COLS = ["study_id", "series_id", "coord_id", "instance_number", "slice_index",
             "n_slices_series", "rows", "cols", "out_px", "neighbours", "slices_clipped"]
 
@@ -214,6 +216,8 @@ def main():
     desc = load_descriptions(root / "train_series_descriptions.csv")
     coords = load_coordinates(root / "train_label_coordinates.csv", desc)
     coords = coords[coords.study_id.isin(keep)]
+    placeholders = coords[coords.placeholder]          # PI, 9 Dec 2026: treated as missing
+    coords = coords[~coords.placeholder]
     targets = annotated_targets(labels, keep)
     pixel_studies = {s for p in save_for for s in part_ids.get(p, [])}
     print(f"Studies: {', '.join(f'{p} {len(v)}' for p, v in part_ids.items())}; "
@@ -234,9 +238,14 @@ def main():
     missing = t[[k not in have for k in zip(t.study_id, t.output)]].copy()
     missing["condition"] = missing.output.str.rsplit("_", n=2).str[0]
     missing["level"] = missing.output.str.split("_").str[-2:].str.join("_")
+    ph_keys = set(zip(placeholders.study_id, placeholders.output))
+    missing["reason"] = [PLACEHOLDER if k in ph_keys else NO_COORD
+                         for k in zip(missing.study_id, missing.output)]
     missing.to_csv(out / "missing_coordinates.csv", index=False)
+    placeholders.assign(partition=placeholders.study_id.map(partition_of)).to_csv(
+        out / "placeholder_coordinates.csv", index=False)
     gap = pd.DataFrame([dict(study_id=r.study_id, condition=r.condition, level=r.level,
-                             output=r.output, margin_mm=m, source="coords", status=NO_COORD,
+                             output=r.output, margin_mm=m, source="coords", status=r.reason,
                              partition=r.partition)
                         for r in missing.itertuples() for m in margins],
                        columns=[*MANIFEST_COLS, "partition"])
@@ -266,11 +275,19 @@ def main():
     checks.append(("Only train and validation studies touched", touched <= keep,
                    f"{len(touched - keep)} studies outside train/val"))
     exp_gap = {p: int(n) for p, n in (cc.get("expected_missing_coordinates") or {}).items()}
-    got_gap = {p: int((missing.partition == p).sum()) for p in PARTITIONS}
+    nc = missing[missing.reason == NO_COORD]
+    got_gap = {p: int((nc.partition == p).sum()) for p in PARTITIONS}
     checks.append(("Labels without a coordinate = the known RSNA gap "
                    f"(train {exp_gap.get('train')}, val {exp_gap.get('val')}); no crop, listed",
                    got_gap == {p: exp_gap.get(p) for p in PARTITIONS},
                    f"got train {got_gap['train']}, val {got_gap['val']}"))
+    exp_ph = {p: int(n) for p, n in (cc.get("expected_placeholder_coordinates") or {}).items()}
+    ph = missing[missing.reason == PLACEHOLDER]
+    got_ph = {p: int((ph.partition == p).sum()) for p in PARTITIONS}
+    checks.append(("Labels whose only coordinate is a corner placeholder = the known 8 "
+                   f"(train {exp_ph.get('train', 0)}, val {exp_ph.get('val', 0)}); no crop, listed",
+                   got_ph == {p: exp_ph.get(p, 0) for p in PARTITIONS},
+                   f"got train {got_ph['train']}, val {got_ph['val']}"))
     for m in margins:
         cm = cov[cov.margin_mm == m]
         n_coord, n_crop = int(cm.n_with_coord.sum()), int(cm.n_cropped.sum())

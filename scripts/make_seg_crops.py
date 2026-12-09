@@ -340,6 +340,9 @@ def main():
     labels = load_labels(root / "train.csv")
     coords = load_coordinates(root / "train_label_coordinates.csv", desc)
     coords = coords[coords.study_id.isin(keep)]
+    n_ph = int(coords.placeholder.sum())
+    coords = coords[~coords.placeholder]               # corner placeholders: PI, 9 Dec 2026
+    print(f"Corner placeholder coordinates left out: {n_ph}")
     jobs = [(str(images_root), int(st), int(se),
              g[["coord_id", "instance_number", "x", "y"]].to_dict("records"))
             for (st, se), g in coords.groupby(["study_id", "series_id"])]

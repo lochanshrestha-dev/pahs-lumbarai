@@ -160,7 +160,8 @@ def test_make_coord_crops_end_to_end(tmp_path):
     cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
     cfg["split"]["manifest"] = str(data / "split.csv")
     cfg["crops"].update(margins_mm=[20, 30], workers=1, review_n_studies=1, review_n_worst=3,
-                        expected_missing_coordinates={"train": 0, "val": 0})
+                        expected_missing_coordinates={"train": 0, "val": 0},
+                        expected_placeholder_coordinates={"train": 0, "val": 0})
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
 
     r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
@@ -213,11 +214,51 @@ def run_with_one_missing(tmp_path, expected):
     cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
     cfg["split"]["manifest"] = str(data / "split.csv")
     cfg["crops"].update(margins_mm=[20], workers=1, save_pixels_for=[], review_n_studies=0,
-                        expected_missing_coordinates=expected)
+                        expected_missing_coordinates=expected,
+                        expected_placeholder_coordinates={"train": 0, "val": 0})
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
     return subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
                            "--config", str(tmp_path / "cfg.yaml")],
                           capture_output=True, text=True, cwd=tmp_path)
+
+
+def test_corner_placeholder_treated_as_missing(tmp_path):
+    """PI, 9 Dec 2026: an RSNA point at the image corner (x, y <= 6 px) is a placeholder:
+    no crop, listed with its own status, counted apart from the 'no coordinate' gap."""
+    data = tmp_path / "lumbardisc"
+    data.mkdir()
+    make_lumbardisc(data)
+    c = pd.read_csv(data / "train_label_coordinates.csv")
+    i = c.index[(c.study_id == 101) & (c.level == "L2/L3")
+                & (c.condition == "Spinal Canal Stenosis")][0]
+    c.loc[i, ["x", "y"]] = [5.0, 5.0]
+    c.to_csv(data / "train_label_coordinates.csv", index=False)
+    cfg = yaml.safe_load((ROOT / "configs/phase1.yaml").read_text())
+    cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
+    cfg["split"]["manifest"] = str(data / "split.csv")
+    cfg["crops"].update(margins_mm=[20], workers=1, save_pixels_for=[], review_n_studies=0,
+                        expected_missing_coordinates={"train": 0, "val": 0},
+                        expected_placeholder_coordinates={"train": 1, "val": 0})
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
+                        "--config", str(tmp_path / "cfg.yaml")],
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 0 and "TASK 4 PASSED" in r.stdout, r.stdout + r.stderr
+    out = tmp_path / "out/coord_crops"
+    man = pd.read_csv(out / "crop_manifest.csv")
+    ph = man[man.status == "placeholder coordinate in RSNA file"]
+    assert len(ph) == 1 and ph.iloc[0].output == "spinal_canal_stenosis_l2_l3"
+    assert ph.crop_key.isna().all() and ph.coord_id.isna().all()
+    assert not ((man.study_id == 101) & (man.output == "spinal_canal_stenosis_l2_l3")
+                & (man.status == "ok")).any()
+    assert len(pd.read_csv(out / "placeholder_coordinates.csv")) == 1
+    # a wrong expected count fails the check
+    cfg["crops"]["expected_placeholder_coordinates"] = {"train": 0, "val": 0}
+    (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
+    r = subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),
+                        "--config", str(tmp_path / "cfg.yaml")],
+                       capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode != 0 and "TASK 4 FAILED" in r.stdout
 
 
 def test_known_coordinate_gap_accepted_and_listed(tmp_path):
@@ -280,7 +321,8 @@ def test_final_mode_uses_locked_margin_and_saves_train(tmp_path):
     cfg["paths"].update(lumbardisc=str(data), out_dir=str(tmp_path / "out"))
     cfg["split"]["manifest"] = str(data / "split.csv")
     cfg["crops"].update(workers=1, review_n_studies=1, review_n_worst=3,
-                        expected_missing_coordinates={"train": 0, "val": 0})
+                        expected_missing_coordinates={"train": 0, "val": 0},
+                        expected_placeholder_coordinates={"train": 0, "val": 0})
     (tmp_path / "cfg.yaml").write_text(yaml.safe_dump(cfg))
     run = lambda c: subprocess.run([sys.executable, str(ROOT / "scripts/make_coord_crops.py"),  # noqa: E731
                                     "--config", str(c), "--final"],
