@@ -8,6 +8,12 @@ kaggle-phase1-task6-crops output attached): its centroids.csv, its frozen
 offsets.csv and its crop_manifest.csv (for the consistency check). Train and
 validation only; test bundles are built at the end of Phase 1.
 
+With --test (end of Phase 1, after the PI's QC sign-off, 14 Dec 2026): test bundles
+into out_dir/level_stacks_m<margin>_test/, from the Task 6 test run
+(seg_crops_m<margin>_test: test centroids, the frozen train offsets, test crop
+manifest). Test coordinates are used only to cut the reference-pathway stacks;
+no summaries, no sheets.
+
 For every study x disc level and both pathways (nnunet, coords), four stacks
 (slices.STACKS): midline sag T2, left and right parasagittal sag T1, level-matched
 axial T2. See src/pahs_lumbarai/slices.py for the rules (PI, 9 Dec 2026).
@@ -55,15 +61,16 @@ TYPED = {S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_OFFSET, T.F_NO_TARGET, T.F_NO_AXIAL,
          T.F_OUTSIDE}
 
 
-def find_task6(cfg, margin: int) -> Path:
-    local = Path(cfg["paths"]["out_dir"]) / f"seg_crops_m{margin}"
+def find_task6(cfg, margin: int, test: bool = False) -> Path:
+    name = f"seg_crops_m{margin}" + ("_test" if test else "")
+    local = Path(cfg["paths"]["out_dir"]) / name
     if (local / "offsets.csv").is_file():
         return local
     from pahs_lumbarai.nnunet import run
     hits = [h for h in run.find_all(Path(cfg["nnunet"].get("inputs_dir", "/kaggle/input")),
-                                    f"seg_crops_m{margin}") if (h / "offsets.csv").is_file()]
+                                    name) if (h / "offsets.csv").is_file()]
     if not hits:
-        sys.exit("Task 6 crop run not found: attach the kaggle-phase1-task6-crops output")
+        sys.exit(f"Task 6 crop run {name} not found: attach the notebook output that has it")
     return hits[0]
 
 
@@ -252,7 +259,12 @@ def main():
     ap.add_argument("--config", default="configs/phase1.yaml")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--test", action="store_true",
+                    help="test bundles (end of Phase 1 only): no summaries, no sheets")
     args = ap.parse_args()
+    if args.test and args.limit:
+        sys.exit("--test runs on the whole test partition, without --limit")
+    parts = ("test",) if args.test else PARTITIONS
     cfg = load_config(args.config)
     cc, tc = cfg["crops"], cfg["slices"]
     margin = float(cc["chosen_margin_mm"])
@@ -267,13 +279,13 @@ def main():
     images_root = root / "train_images"
     manifest_path = ROOT / cfg["split"]["manifest"]
     split = load_manifest(manifest_path)
-    ids = {q: studies(split, q) for q in PARTITIONS}
+    ids = {q: studies(split, q, allow_test=args.test) for q in parts}
     if args.limit:
         ids = {q: v[:args.limit] for q, v in ids.items()}
     partition_of = {s: q for q, v in ids.items() for s in v}
     keep = set(partition_of)
 
-    t6 = find_task6(cfg, int(margin))
+    t6 = find_task6(cfg, int(margin), args.test)
     print(f"Task 6 run: {t6}")
     offsets = pd.read_csv(t6 / "offsets.csv")
     off = {r.output: np.array([r.off_lr, r.off_ap, r.off_si]) for r in offsets.itertuples()}
@@ -289,7 +301,7 @@ def main():
     coords = load_coordinates(root / "train_label_coordinates.csv", desc)
     coords = coords[coords.study_id.isin(keep) & ~coords.placeholder]
 
-    out = Path(cfg["paths"]["out_dir"]) / f"level_stacks_m{int(margin)}"
+    out = Path(cfg["paths"]["out_dir"]) / (f"level_stacks_m{int(margin)}" + ("_test" if args.test else ""))
     stack_dir = out / "stacks"
     out.mkdir(parents=True, exist_ok=True)
     conds = {c for v in T.STACK_CONDITIONS.values() for c in v}
@@ -318,8 +330,13 @@ def main():
     # ---- checks ----
     checks = []
     touched = set(man.study_id.astype(int))
-    checks.append(("Only train and validation studies touched", touched <= keep,
+    checks.append((f"Only {' and '.join(parts)} studies touched", touched <= keep,
                    f"{len(touched - keep)} outside"))
+    off_sha = hashlib.sha256((t6 / "offsets.csv").read_bytes()).hexdigest()
+    if args.test:
+        want = cfg["seg"].get("offsets_sha256")
+        checks.append(("Offsets = the frozen train offsets (SHA-256)", off_sha == want,
+                       f"{off_sha[:12]}..., expected {str(want)[:12]}..."))
     n_exp = len(keep) * len(LEVELS) * len(T.SOURCES) * len(T.STACKS)
     typed = man.status.isin(TYPED | {"ok"})
     checks.append(("Every study x level x source x stack has a stack or a typed failure",
@@ -350,6 +367,17 @@ def main():
     okm = man[man.status == "ok"]
     checks.append(("Crop pixels written for every stack", bool(okm.crop_file.notna().all()),
                    f"{int(okm.crop_file.notna().sum())} / {len(okm)}"))
+
+    if args.test:
+        print("\n" + "=" * 70 + "\nTEST BUNDLES (TASK 7 CODE) CHECKS\n" + "=" * 70)
+        for name, ok, detail in checks:
+            print(f"  [{'PASS' if ok else 'MISMATCH'}] {name}  ({detail})")
+        passed = all(ok for _, ok, _ in checks)
+        log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
+                extra={"test": True, "task6_dir": str(t6), "task6_offsets_sha256": off_sha,
+                       "checks": [dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]})
+        print(f"\nTEST BUNDLES {'PASSED' if passed else 'FAILED'}")
+        sys.exit(0 if passed else 1)
 
     # ---- report ----
     pd.set_option("display.width", 200)
@@ -390,7 +418,7 @@ def main():
     passed = all(ok for _, ok, _ in checks) and not args.limit
     log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
             extra={"limit": args.limit, "task6_dir": str(t6),
-                   "task6_offsets_sha256": hashlib.sha256((t6 / "offsets.csv").read_bytes()).hexdigest(),
+                   "task6_offsets_sha256": off_sha,
                    "review_studies": [int(s) for s in review], "sheets": [str(s) for s in sheets],
                    "checks": [dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]})
     print("\nThe radiologist check (PI): the contact sheets in sheets/ for "

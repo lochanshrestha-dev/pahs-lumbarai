@@ -4,9 +4,14 @@
     python scripts/make_coord_crops.py --config configs/phase1.yaml
     python scripts/make_coord_crops.py --limit 20      # quick look, 20 studies per partition
     python scripts/make_coord_crops.py --final         # crop set at the locked margin
+    python scripts/make_coord_crops.py --test          # test crops (end of Phase 1 only)
 
-Train and validation only. The test partition is never read here: its crops are
-cut once, at the locked margin, at the end of Phase 1.
+Train and validation only, unless --test. --test (after the PI's QC sign-off,
+14 Dec 2026) cuts the test crops once, at the locked margin, with the same code,
+into out_dir/coord_crops_m<margin>_test/. It reads only test coordinates and
+series: no labels (every output without a usable coordinate is listed instead
+of every annotated one), no coverage or clipping summaries, no sheets; the
+checks are structural.
 
 For every coordinate in train and validation, and every margin in the config,
 the crop geometry is computed (coverage, edge clipping). Pixels are cut and
@@ -51,7 +56,7 @@ import pandas as pd  # noqa: E402
 
 from pahs_lumbarai import paths  # noqa: E402
 from pahs_lumbarai.config import load_config, log_run  # noqa: E402
-from pahs_lumbarai.constants import CONDITIONS, LEVELS  # noqa: E402
+from pahs_lumbarai.constants import CONDITIONS, LABEL_COLS, LEVELS  # noqa: E402
 from pahs_lumbarai.coords_crops import (MANIFEST_COLS, annotated_shapes, annotated_targets,  # noqa: E402
                                         coverage_table, load_coordinates, process_series)
 from pahs_lumbarai.dicom_io import load_descriptions, load_series, normalise  # noqa: E402
@@ -184,7 +189,15 @@ def main():
     ap.add_argument("--final", action="store_true",
                     help="crop set at the locked crops.chosen_margin_mm only, pixels for "
                          "train and validation")
+    ap.add_argument("--test", action="store_true",
+                    help="test crops at the locked margin (end of Phase 1, after the PI's QC "
+                         "sign-off); implies --final; no labels, summaries or sheets")
     args = ap.parse_args()
+    if args.test:
+        if args.limit:
+            sys.exit("--test runs on the whole test partition, without --limit")
+        args.final = True
+    parts = ("test",) if args.test else PARTITIONS
     cfg = load_config(args.config)
     cc = cfg["crops"]
     margins = [float(m) for m in cc["margins_mm"]]
@@ -196,8 +209,8 @@ def main():
             sys.exit("--final needs crops.chosen_margin_mm (set after the PI's margin review)")
         if float(chosen) not in margins:
             sys.exit(f"chosen margin {chosen} mm was not in the validation sweep {margins}")
-        margins, save_for = [float(chosen)], list(PARTITIONS)
-        out_name = f"coord_crops_m{int(float(chosen))}"
+        margins, save_for = [float(chosen)], list(parts)
+        out_name = f"coord_crops_m{int(float(chosen))}" + ("_test" if args.test else "")
     out_px, neighbours = int(cc["out_px"]), int(cc["neighbours"])
     workers = args.workers or int(cc.get("workers", 4))
 
@@ -206,19 +219,21 @@ def main():
         sys.exit("LumbarDISC not found; run scripts/smoke_test.py first")
     manifest_path = ROOT / cfg["split"]["manifest"]
     split = load_manifest(manifest_path)
-    part_ids = {p: studies(split, p) for p in PARTITIONS}
+    part_ids = {p: studies(split, p, allow_test=args.test) for p in parts}
     if args.limit:
         part_ids = {p: ids[:args.limit] for p, ids in part_ids.items()}
     partition_of = {s: p for p, ids in part_ids.items() for s in ids}
     keep = set(partition_of)
 
-    labels = load_labels(root / "train.csv")
     desc = load_descriptions(root / "train_series_descriptions.csv")
     coords = load_coordinates(root / "train_label_coordinates.csv", desc)
     coords = coords[coords.study_id.isin(keep)]
     placeholders = coords[coords.placeholder]          # PI, 9 Dec 2026: treated as missing
     coords = coords[~coords.placeholder]
-    targets = annotated_targets(labels, keep)
+    if args.test:   # no labels on test: every output of every study is a target
+        targets = pd.DataFrame([dict(study_id=s, output=o) for s in sorted(keep) for o in LABEL_COLS])
+    else:
+        targets = annotated_targets(load_labels(root / "train.csv"), keep)
     pixel_studies = {s for p in save_for for s in part_ids.get(p, [])}
     print(f"Studies: {', '.join(f'{p} {len(v)}' for p, v in part_ids.items())}; "
           f"{len(coords)} coordinates, {len(targets)} annotated labels; "
@@ -254,6 +269,12 @@ def main():
         man[c] = pd.to_numeric(man[c]).astype("Int64")
     man.to_csv(out / "crop_manifest.csv", index=False)
 
+    cman = man[man.coord_id.notna()]              # rows that come from a coordinate
+    errors = cman[cman.status != "ok"]
+    errors.to_csv(out / "errors.csv", index=False)
+    if args.test:
+        return finish_test(man, cman, coords, keep, missing, out, cfg, manifest_path, margins)
+
     cov = coverage_table(targets, man, partition_of)
     cov.to_csv(out / "coverage_by_level.csv", index=False)
     okm = man[man.status == "ok"]
@@ -264,10 +285,6 @@ def main():
                  pct_clip_over_25=("clip_frac", lambda v: 100 * (v > 0.25).mean()))
             .reset_index())
     summ.to_csv(out / "margin_summary.csv", index=False)
-
-    cman = man[man.coord_id.notna()]              # rows that come from a coordinate
-    errors = cman[cman.status != "ok"]
-    errors.to_csv(out / "errors.csv", index=False)
 
     # ---- checks ----
     checks = []
@@ -346,6 +363,32 @@ def main():
     print(f"\nOutputs in {out}; {len(sheets)} contact sheets in {sheet_dir}")
     print(f"TASK 4 {'PASSED' if passed else 'FAILED'}"
           + (" (--limit run, not a real check)" if args.limit else ""))
+    sys.exit(0 if passed else 1)
+
+
+def finish_test(man, cman, coords, keep, missing, out, cfg, manifest_path, margins):
+    """Structural checks for the test crops; nothing is summarised or shown."""
+    touched = set(man.study_id.astype(int))
+    ok = cman.status == "ok"
+    okm = man[man.status == "ok"]
+    checks = [
+        ("Only test studies touched", touched <= keep, f"{len(touched - keep)} outside test"),
+        ("Every test coordinate has a crop at the locked margin",
+         bool(ok.all()) and len(cman) == len(coords), f"{int(ok.sum())} / {len(coords)}"),
+        ("Crop pixels written for every crop", bool(okm.crop_file.notna().all()),
+         f"{int(okm.crop_file.notna().sum())} / {len(okm)}"),
+    ]
+    print(f"\nTest studies {len(keep)}; coordinates {len(coords)}; outputs without a usable "
+          f"coordinate (labels not read): {missing.reason.value_counts().to_dict()}")
+    print("\n" + "=" * 70 + "\nTEST CROPS (TASK 4 CODE) CHECKS\n" + "=" * 70)
+    for name, o, detail in checks:
+        print(f"  [{'PASS' if o else 'MISMATCH'}] {name}  ({detail})")
+    passed = all(o for _, o, _ in checks)
+    log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
+            extra={"test": True, "final": True, "margins_mm": margins,
+                   "n_studies": len(keep), "n_coordinates": int(len(coords)),
+                   "checks": [dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]})
+    print(f"\nOutputs in {out}\nTEST CROPS {'PASSED' if passed else 'FAILED'}")
     sys.exit(0 if passed else 1)
 
 

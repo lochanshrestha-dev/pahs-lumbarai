@@ -9,6 +9,10 @@ series is converted to a volume in LPS axis order (seg_crops.series_to_image,
 the same reorientation SPIDER had for training) and segmented with the Task 5
 model (fold 0, checkpoint_final; attach the kaggle-phase1-task5-train output).
 
+With --test (end of Phase 1, after the PI's QC sign-off, 14 Dec 2026): the test
+studies' sagittal series, same model and settings, into out_dir/seg_lumbardisc_test/.
+Only series headers and pixels are read; no labels or coordinates.
+
 Resumes across Kaggle sessions: segmentations already in out_dir, or in an
 earlier session's output attached as an input, are kept and skipped. The run
 stops starting new chunks after seg.hours and exits 0; run the notebook again
@@ -67,10 +71,16 @@ def main():
     ap.add_argument("--config", default="configs/phase1.yaml")
     ap.add_argument("--limit", type=int, default=None, help="first N studies per partition")
     ap.add_argument("--device", default="cuda", help="cpu only for a local dry run")
+    ap.add_argument("--test", action="store_true",
+                    help="segment the test studies (end of Phase 1 only)")
     args = ap.parse_args()
+    if args.test and args.limit:
+        sys.exit("--test runs on the whole test partition, without --limit")
     cfg = load_config(args.config)
     nc, sc = cfg["nnunet"], cfg["seg"]
-    out = Path(cfg["paths"]["out_dir"]) / "seg_lumbardisc"
+    out_name = "seg_lumbardisc_test" if args.test else "seg_lumbardisc"
+    parts = ("test",) if args.test else PARTITIONS
+    out = Path(cfg["paths"]["out_dir"]) / out_name
     seg_dir = out / "seg"
     seg_dir.mkdir(parents=True, exist_ok=True)
     inputs = Path(nc.get("inputs_dir", "/kaggle/input"))
@@ -80,7 +90,7 @@ def main():
         sys.exit("LumbarDISC not found")
     manifest_path = ROOT / cfg["split"]["manifest"]
     split = load_manifest(manifest_path)
-    ids = {p: studies(split, p) for p in PARTITIONS}
+    ids = {p: studies(split, p, allow_test=args.test) for p in parts}
     if args.limit:
         ids = {p: v[:args.limit] for p, v in ids.items()}
     keep = {s for v in ids.values() for s in v}
@@ -88,13 +98,13 @@ def main():
     sag = desc[desc.study_id.isin(keep) & desc.series_description.isin(SAGITTAL)].copy()
     sag["sequence"] = sag.series_description.map(SAGITTAL)
     sag["case"] = [seg_crops.case_name(a, b) for a, b in zip(sag.study_id, sag.series_id)]
-    print(f"Studies: train {len(ids['train'])}, val {len(ids['val'])}; sagittal series {len(sag)}")
+    print(f"Studies: {', '.join(f'{p} {len(v)}' for p, v in ids.items())}; sagittal series {len(sag)}")
 
     # earlier sessions: copy their segmentations and series rows
     info_f = out / "series_info.csv"
     info = pd.read_csv(info_f) if info_f.is_file() else pd.DataFrame()
     if inputs.is_dir():
-        for prev in run.find_all(inputs, "seg_lumbardisc/seg"):
+        for prev in run.find_all(inputs, f"{out_name}/seg"):
             if prev.resolve() == seg_dir.resolve():
                 continue
             n = 0
