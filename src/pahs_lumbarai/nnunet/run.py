@@ -105,6 +105,33 @@ def link_tree(src: Path, dst: Path) -> int:
     return n
 
 
+def predict_with_fallback(predict, cases: list, in_path, out_stem, done) -> dict:
+    """Run predict(inputs, outputs, n_proc) on a chunk of cases; if the chunk fails,
+    predict its cases one at a time so one bad series cannot stop the run.
+
+    predict: callable(list of [input file], list of output stem, n_proc) -> None.
+    in_path(case) / out_stem(case): file names; done(case): True once its output exists.
+    Returns {case: "error: nnU-Net: ..."} for every case that still failed (added 14 Dec
+    2026: a degenerate test series crashed nnU-Net's preprocessing worker).
+    """
+    errors = {}
+    try:
+        predict([[str(in_path(c))] for c in cases], [str(out_stem(c)) for c in cases], 2)
+        return errors
+    except Exception as e:  # noqa: BLE001
+        print(f"  chunk failed ({type(e).__name__}: {e}); predicting its series one by one",
+              flush=True)
+    for c in cases:
+        if done(c):
+            continue
+        try:
+            predict([[str(in_path(c))]], [str(out_stem(c))], 1)
+        except Exception as e:  # noqa: BLE001
+            errors[c] = f"error: nnU-Net: {type(e).__name__}: {str(e)[:200]}"
+            print(f"  {c}: {errors[c]}", flush=True)
+    return errors
+
+
 SKIP_DIRS = {"train_images", "test_images"}     # RSNA DICOM trees: never walked
 
 

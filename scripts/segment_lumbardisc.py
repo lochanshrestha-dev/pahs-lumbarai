@@ -164,11 +164,16 @@ def main():
             rows += conv
             ok = [c for c in conv if c["status"] == "converted"]
             if ok:
-                predictor.predict_from_files([[str(tmp / f"{c['case']}_0000.nii.gz")] for c in ok],
-                                             [str(seg_dir / c["case"]) for c in ok],
-                                             save_probabilities=False, overwrite=False,
-                                             num_processes_preprocessing=2,
-                                             num_processes_segmentation_export=2)
+                def predict(inp, outp, n):
+                    predictor.predict_from_files(inp, outp, save_probabilities=False, overwrite=False,
+                                                 num_processes_preprocessing=n,
+                                                 num_processes_segmentation_export=n)
+                errs = run.predict_with_fallback(
+                    predict, [c["case"] for c in ok], lambda k: tmp / f"{k}_0000.nii.gz",
+                    lambda k: seg_dir / k, lambda k: (seg_dir / f"{k}.nii.gz").is_file())
+                for c in ok:
+                    if c["case"] in errs:
+                        c["status"] = errs[c["case"]]
             for c in conv:
                 (tmp / f"{c['case']}_0000.nii.gz").unlink(missing_ok=True)
                 if c["status"] == "converted":

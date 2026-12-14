@@ -340,3 +340,26 @@ def test_find_all_skips_dicom_trees(tmp_path):
     hits = run.find_all(tmp_path, "seg_lumbardisc/seg")
     assert hits == [tmp_path / "notebooks/u/k/outputs/seg_lumbardisc/seg"]
     assert run.find_all(tmp_path / "missing", "x") == []
+
+
+def test_predict_with_fallback_isolates_a_bad_case(tmp_path):
+    from pahs_lumbarai.nnunet import run
+    calls = []
+
+    def predict(inp, outp, n):
+        calls.append(len(inp))
+        if any("bad" in i[0] for i in inp):
+            raise RuntimeError("Background workers died")
+        for o in outp:
+            (Path(o + ".nii.gz")).write_text("x")
+
+    cases = ["a", "bad", "c"]
+    errs = run.predict_with_fallback(predict, cases, lambda k: tmp_path / f"{k}_0000.nii.gz",
+                                     lambda k: tmp_path / k, lambda k: (tmp_path / f"{k}.nii.gz").is_file())
+    assert list(errs) == ["bad"] and errs["bad"].startswith("error: nnU-Net: RuntimeError")
+    assert (tmp_path / "a.nii.gz").is_file() and (tmp_path / "c.nii.gz").is_file()
+    assert calls == [3, 1, 1, 1]
+    # a clean chunk is predicted once, no errors
+    calls.clear()
+    assert run.predict_with_fallback(predict, ["d"], lambda k: k, lambda k: tmp_path / k,
+                                     lambda k: False) == {} and calls == [1]
