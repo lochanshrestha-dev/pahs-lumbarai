@@ -165,6 +165,13 @@ def main():
             ok = [c for c in conv if c["status"] == "converted"]
             if ok:
                 def predict(inp, outp, n):
+                    if n == 1:
+                        # retry of one series: in-process, no worker processes. A dead
+                        # nnU-Net worker could hang the run (test-crop run v3, 14 Dec 2026)
+                        from nnunetv2.imageio.simpleitk_reader_writer import SimpleITKIO
+                        img, props = SimpleITKIO().read_images(inp[0])
+                        predictor.predict_single_npy_array(img, props, None, outp[0], False)
+                        return
                     predictor.predict_from_files(inp, outp, save_probabilities=False, overwrite=False,
                                                  num_processes_preprocessing=n,
                                                  num_processes_segmentation_export=n)
