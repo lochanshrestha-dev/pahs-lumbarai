@@ -144,3 +144,19 @@ class BundleDataset:
         y = np.array([r[f"y_{c}"] for c in CONDITIONS], np.int64)
         return dict(x=x, present=present, level=int(r.level_idx), y=y,
                     study_id=int(r.study_id), index=i)
+
+
+def find_bundles(cfg: dict, test: bool = False) -> Path:
+    """The Task 7 bundle folder (level_stacks_m30, or _test): out_dir first, then
+    attached Kaggle inputs."""
+    import sys
+    name = "level_stacks_m30" + ("_test" if test else "")
+    local = Path(cfg["paths"]["out_dir"]) / name
+    if (local / "bundle_manifest.csv").is_file():
+        return local
+    from .nnunet import run
+    hits = [h for h in run.find_all(Path(cfg["nnunet"].get("inputs_dir", "/kaggle/input")), name)
+            if (h / "bundle_manifest.csv").is_file()]
+    if not hits:
+        sys.exit(f"{name} not found: attach the notebook output that has it")
+    return hits[0]

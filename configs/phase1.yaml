@@ -110,3 +110,20 @@ slices:
 qc:
   n_studies: 100
   seed: 42
+
+# Phase 2: Stage 2 grading (docs/phase2_plan.md; PI decisions 15 Dec 2026)
+stage2:
+  backbone: efficientnet_b4
+  pretrained: true            # ImageNet weights (timm); needs internet on Kaggle
+  level_dim: 16
+  hidden: 512
+  dropout: 0.3
+  lr: 3.0e-4
+  weight_decay: 1.0e-2        # as LumbarNet-25
+  warmup_epochs: 1
+  batch_size: 32
+  max_epochs: 60
+  patience: 10                # early stopping on validation macro QWK
+  workers: 2                  # DataLoader workers per run (two runs share Kaggle's 4 CPUs)
+  seeds: [42, 43, 44]
+  losses: [dwce, corn, coral, ce_ord]

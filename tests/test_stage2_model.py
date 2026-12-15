@@ -1,5 +1,6 @@
 """Phase 2 Task 2: Stage 2 model, the four losses, the RSNA weighted log loss."""
 import math
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -142,3 +143,71 @@ def test_rsna_weighted_log_loss_by_hand():
     df = to_long([1, 2], y, p)
     df2 = df.assign(**{c: df[c] * 3 for c in PROB_COLS})
     assert abs(rsna_weighted_log_loss(df2)["spinal"] - spinal) < 1e-9
+
+
+# ---------------------------------------------------------------- training (Task 3)
+def test_gpu_augment_no_flip_and_masking():
+    from pahs_lumbarai.stage2_train import gpu_augment
+    x = torch.zeros(1, 2, 5, 64, 64)
+    x[:, :, :, 28:36, 4:12] = 1.0                            # left
+    x[:, 1, :, 4:12, 28:36] = 0.0
+    x[:, 1, :, 28:36, 4:12] = 0.0
+    x[:, 1, :, 4:12, 28:36] = 1.0                            # second stack: top
+    g = torch.Generator().manual_seed(0)
+    for _ in range(100):
+        y = gpu_augment(x, torch.tensor([[True, True]]), g)
+        assert torch.nonzero(y[0, 0, 2] > 0.5)[:, 1].max() < 24
+        assert torch.nonzero(y[0, 1, 2] > 0.5)[:, 0].max() < 24
+        assert y.min() >= 0 and y.max() <= 1
+    assert (gpu_augment(x, torch.tensor([[True, False]]), g)[0, 1] == 0).all()
+    a = gpu_augment(x, torch.tensor([[True, True]]), torch.Generator().manual_seed(5))
+    b = gpu_augment(x, torch.tensor([[True, True]]), torch.Generator().manual_seed(5))
+    assert torch.equal(a, b)
+
+
+def test_items_to_long_and_early_stop():
+    from pahs_lumbarai.stage2_train import EarlyStop, items_to_long
+    items = pd.DataFrame([dict(study_id=7, level="l4_l5", **{f"y_{c}": v for c, v in
+                                zip(["spinal_canal_stenosis", "left_neural_foraminal_narrowing",
+                                     "right_neural_foraminal_narrowing", "left_subarticular_stenosis",
+                                     "right_subarticular_stenosis"], [2, -1, 0, 1, 1])})])
+    p = np.tile([0.1, 0.2, 0.7], (1, 5, 1))
+    df = items_to_long(items, p)
+    assert len(df) == 4 and set(df.condition_level) == {"spinal_canal_stenosis_l4_l5",
+                                                         "right_neural_foraminal_narrowing_l4_l5",
+                                                         "left_subarticular_stenosis_l4_l5",
+                                                         "right_subarticular_stenosis_l4_l5"}
+    assert (df.pred_label == 2).all()
+    es = EarlyStop(2)
+    assert es.step(0.3, 0) and not es.step(0.2, 1) and not es.stop and not es.step(float("nan"), 2) and es.stop
+    assert es.best == 0.3 and es.best_epoch == 0
+    es = EarlyStop(2)
+    assert es.step(float("nan"), 0) and es.best_epoch == 0 and es.step(0.1, 1)   # first epoch always saved
+
+
+def test_train_script_smoke_on_synthetic(tmp_path):
+    """The training script end to end on the synthetic Task 7 bundles (CPU, tiny backbone)."""
+    import subprocess
+    import sys
+
+    import yaml
+    from test_slices import test_make_level_stacks_end_to_end as build
+    build(tmp_path)
+    cfg_f = tmp_path / "cfg.yaml"
+    cfg = yaml.safe_load(cfg_f.read_text())
+    cfg["stage2"].update(backbone="efficientnet_b0", pretrained=False, workers=0, batch_size=4)
+    cfg_f.write_text(yaml.safe_dump(cfg))
+    root = Path(__file__).resolve().parents[1]
+    # class weights of the synthetic labels are not the LumbarDISC ones: patch the expectation
+    code = ("import sys, runpy; sys.argv=sys.argv[1:]; import numpy as np; "
+            "import pahs_lumbarai.constants as C; import pahs_lumbarai.labels as Lb; "
+            "C.EXPECTED_CLASS_WEIGHTS = (1.0, 1.0, 1.0); Lb.class_weights = lambda df: np.ones(3); "
+            f"runpy.run_path('{root}/scripts/train_stage2.py', run_name='__main__')")
+    for loss in ("dwce", "coral"):
+        r = subprocess.run([sys.executable, "-c", code, "train_stage2.py", "--config", str(cfg_f),
+                            "--loss", loss, "--seed", "1", "--smoke"], capture_output=True, text=True,
+                           cwd=tmp_path, env={**__import__("os").environ, "PYTHONPATH": str(root / "src")})
+        assert r.returncode == 0 and "SMOKE PASSED" in r.stdout, r.stdout[-3000:] + r.stderr[-3000:]
+        out = tmp_path / "out" / "stage2" / f"smoke_coords_{loss}_s1"
+        h = pd.read_csv(out / "history.csv")
+        assert len(h) == 2 and (out / "best.pt").is_file() and (out / "last.pt").is_file()
