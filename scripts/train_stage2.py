@@ -170,7 +170,8 @@ def main():
         t_ep = timer()
         g = torch.Generator(device=device).manual_seed(args.seed * 1000 + ep)
         tl.generator.manual_seed(args.seed * 1000 + ep)
-        tr_loss, _ = train_steps(model, tl, args.loss, cw, opt, sched, scaler, device, g)
+        tr_loss, _ = train_steps(model, tl, args.loss, cw, opt, sched, scaler, device, g,
+                                 log_every=20 if ep == 0 and not args.smoke else 0)
         t_train = t_ep()
         probs, viol = predict(model, vl, args.loss, device)
         m, df = evaluate(va, probs)
