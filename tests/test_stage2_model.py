@@ -1,0 +1,144 @@
+"""Phase 2 Task 2: Stage 2 model, the four losses, the RSNA weighted log loss."""
+import math
+
+import numpy as np
+import pandas as pd
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("timm")
+
+from pahs_lumbarai import stage2_losses as L  # noqa: E402
+from pahs_lumbarai.constants import LABEL_COLS  # noqa: E402
+from pahs_lumbarai.metrics import PROB_COLS, rsna_weighted_log_loss, to_long  # noqa: E402
+from pahs_lumbarai.stage2_model import Stage2Net  # noqa: E402
+
+CW = torch.tensor([0.43, 2.08, 5.32])
+
+
+# ---------------------------------------------------------------- losses
+def test_dwce_is_lumbarnet25_loss_verbatim():
+    from reference_lumbarnet25 import OrdinalCrossEntropyLoss
+    g = torch.Generator().manual_seed(0)
+    logits = torch.randn(8, 5, 3, generator=g)
+    y = torch.randint(-1, 3, (8, 5), generator=g)
+    ref = OrdinalCrossEntropyLoss(class_weights=CW)(logits.view(-1, 3), y.view(-1))
+    assert torch.allclose(L.loss_fn("dwce", logits, y, CW), ref)
+
+
+def test_ce_ord_by_hand():
+    lg = torch.log(torch.tensor([[0.7, 0.2, 0.1]]))           # softmax gives back these probabilities
+    t = torch.tensor([0])
+    # O = [1, 0.5, 0]; d = [0.3, 0.3, 0.1]; ORL = -(log .7 + log .7 + log .9); CE = -log .7
+    want = 0.43 * (-math.log(0.7) - 2 * math.log(0.7) - math.log(0.9))
+    got = L.ce_ord(lg, t, CW)
+    assert abs(float(got) - want) < 1e-5
+
+
+def test_corn_second_task_only_on_labels_above_zero():
+    lg = torch.zeros(3, 2, requires_grad=True)
+    t = torch.tensor([0, 1, 2])
+    L.corn(lg, t, torch.ones(3)).backward()
+    assert lg.grad[0, 1] == 0 and lg.grad[1, 1] != 0 and lg.grad[2, 1] != 0
+    assert (lg.grad[:, 0] != 0).all()
+    # by hand, unit weights, all logits 0: every BCE = log 2, 3 + 2 terms over 5
+    assert abs(float(L.corn(torch.zeros(3, 2), t, torch.ones(3))) - math.log(2)) < 1e-6
+
+
+def test_probs_sum_to_one_and_rank_consistency():
+    g = torch.Generator().manual_seed(1)
+    for name in L.LOSSES:
+        lg = torch.randn(50, 5, L.N_LOGITS[name], generator=g) * 3
+        p = L.to_probs(name, lg)
+        assert p.shape == (50, 5, 3) and torch.allclose(p.sum(-1), torch.ones(50, 5), atol=1e-6)
+        assert (p >= 0).all()
+    assert L.rank_violations("corn", torch.randn(100, 2, generator=g) * 5) == 0.0
+    ordered = torch.randn(100, 1, generator=g) + torch.tensor([1.0, -1.0])    # coral, b0 > b1
+    assert L.rank_violations("coral", ordered) == 0.0
+    assert math.isnan(L.rank_violations("dwce", torch.randn(4, 3)))
+
+
+def test_missing_labels_are_ignored():
+    g = torch.Generator().manual_seed(2)
+    for name in L.LOSSES:
+        lg = torch.randn(4, 5, L.N_LOGITS[name], generator=g, requires_grad=True)
+        y = torch.full((4, 5), -1)
+        loss = L.loss_fn(name, lg, y, CW)
+        loss.backward()
+        assert float(loss) == 0.0 and (lg.grad == 0).all()
+        y2 = y.clone()
+        y2[0, 0] = 2
+        lg2 = lg.detach().clone()
+        lg2[1:] += 100                                   # unannotated rows cannot move the loss
+        assert torch.allclose(L.loss_fn(name, lg, y2, CW), L.loss_fn(name, lg2, y2, CW))
+
+
+# ---------------------------------------------------------------- model
+@pytest.fixture(scope="module")
+def nets():
+    torch.manual_seed(0)
+    return {n: Stage2Net(n, backbone="efficientnet_b0", pretrained=False).eval() for n in L.LOSSES}
+
+
+def batch(b=2, seed=0):
+    g = torch.Generator().manual_seed(seed)
+    return (torch.rand(b, 4, 5, 64, 64, generator=g), torch.ones(b, 4, dtype=torch.bool),
+            torch.tensor([0, 4][:b]))
+
+
+def test_shapes_and_backward(nets):
+    x, pr, lv = batch()
+    y = torch.tensor([[0, 1, 2, -1, 0], [2, 2, 1, 0, -1]])
+    for name, net in nets.items():
+        out = net(x, pr, lv)
+        assert out.shape == (2, 5, L.N_LOGITS[name])
+        net.train()
+        L.loss_fn(name, net(x, pr, lv), y, CW).backward()
+        assert net.h_canal[1].weight.grad is not None if name != "coral" else net.h_canal[1].w.weight.grad is not None
+        net.zero_grad()
+        net.eval()
+
+
+def test_swapping_t1_stacks_swaps_foramen_predictions(nets):
+    x, pr, lv = batch()
+    pr[0, 2] = False                                   # right T1 missing in the first item
+    xs, ps = x.clone(), pr.clone()
+    xs[:, [1, 2]] = x[:, [2, 1]]
+    ps[:, [1, 2]] = pr[:, [2, 1]]
+    for net in nets.values():
+        with torch.no_grad():
+            a, b = net(x, pr, lv), net(xs, ps, lv)
+        assert torch.allclose(a[:, 1], b[:, 2], atol=1e-5) and torch.allclose(a[:, 2], b[:, 1], atol=1e-5)
+        assert torch.allclose(a[:, [0, 3, 4]], b[:, [0, 3, 4]], atol=1e-5)
+
+
+def test_missing_stack_pixels_are_ignored_and_level_matters(nets):
+    x, pr, lv = batch()
+    pr[:, 3] = False                                   # no axial coverage
+    x2 = x.clone()
+    x2[:, 3] = torch.rand_like(x2[:, 3])
+    net = nets["dwce"]
+    with torch.no_grad():
+        assert torch.allclose(net(x, pr, lv), net(x2, pr, lv), atol=1e-6)
+        assert not torch.allclose(net(x, pr, lv), net(x, pr, torch.tensor([1, 2])))
+
+
+# ---------------------------------------------------------------- RSNA metric
+def test_rsna_weighted_log_loss_by_hand():
+    y = np.full((2, 25), -1)
+    p = np.full((2, 25, 3), 1 / 3)
+    canal = LABEL_COLS.index("spinal_canal_stenosis_l4_l5")
+    lfor = LABEL_COLS.index("left_neural_foraminal_narrowing_l4_l5")
+    y[0, canal], y[1, canal], y[0, lfor] = 0, 2, 1
+    p[0, canal], p[1, canal] = [0.8, 0.1, 0.1], [0.2, 0.3, 0.5]
+    p[0, lfor] = [0.25, 0.5, 0.25]
+    r = rsna_weighted_log_loss(to_long([1, 2], y, p))
+    spinal = -(1 * math.log(0.8) + 4 * math.log(0.5)) / 5
+    any_sev = -(1 * math.log(1 - 0.1) + 4 * math.log(0.5)) / 5
+    assert abs(r["spinal"] - spinal) < 1e-9 and abs(r["foraminal"] + math.log(0.5)) < 1e-9
+    assert np.isnan(r["subarticular"]) and np.isnan(r["score"])  # no subarticular rows
+    assert abs(r["any_severe_spinal"] - any_sev) < 1e-9
+    # unnormalised rows are renormalised, as in the challenge metric
+    df = to_long([1, 2], y, p)
+    df2 = df.assign(**{c: df[c] * 3 for c in PROB_COLS})
+    assert abs(rsna_weighted_log_loss(df2)["spinal"] - spinal) < 1e-9

@@ -277,3 +277,50 @@ def summarize(df: pd.DataFrame, pred_col: str = "pred_label") -> tuple[pd.DataFr
                     l4l5_canal_fpr=float(r.fpr_severe), l4l5_canal_sens=float(r.sens_severe),
                     l4l5_canal_spec=float(r.spec_severe))
     return per, head
+
+
+# ---------------------------------------------------------------------------
+# RSNA 2024 challenge metric (protocol v5, 6.1: "sample-weighted log loss")
+# ---------------------------------------------------------------------------
+RSNA_SAMPLE_WEIGHTS = np.array([1.0, 2.0, 4.0])          # Normal/Mild, Moderate, Severe
+RSNA_GROUPS = {"spinal": ("spinal_canal_stenosis",),
+               "foraminal": ("left_neural_foraminal_narrowing", "right_neural_foraminal_narrowing"),
+               "subarticular": ("left_subarticular_stenosis", "right_subarticular_stenosis")}
+
+
+def _weighted_ll(y: np.ndarray, prob: np.ndarray, w: np.ndarray) -> float:
+    prob = np.clip(prob / prob.sum(axis=1, keepdims=True), _EPS, 1 - _EPS)
+    return float(-(w * np.log(prob[np.arange(len(y)), y])).sum() / w.sum())
+
+
+def rsna_weighted_log_loss(df: pd.DataFrame) -> dict:
+    """The RSNA 2024 challenge score on a long prediction frame (annotated rows only).
+
+    Mean of four terms: weighted log loss (weights 1/2/4 by true grade, probabilities
+    renormalised per row) for spinal, foraminal and subarticular outputs, and for
+    "any severe spinal" per study (prediction = max P(Severe) over its annotated
+    canal levels, label = any of them Severe, weight 4 if Severe else 1). Studies
+    with no annotated canal level are left out of the last term. LumbarDISC test
+    studies come from the competition's train.csv, so this is comparable in kind,
+    not in value, with the leaderboard.
+    """
+    df = validate_long(df)
+    cond = df.condition_level.str.rsplit("_", n=2).str[0]
+    probs = df[PROB_COLS].to_numpy(float)
+    y = df.true_label.to_numpy(int)
+    out = {}
+    for g, conds in RSNA_GROUPS.items():
+        m = cond.isin(conds).to_numpy()
+        out[g] = _weighted_ll(y[m], probs[m], RSNA_SAMPLE_WEIGHTS[y[m]]) if m.any() else np.nan
+    sp = df[cond == "spinal_canal_stenosis"]
+    per = sp.groupby("study_id").agg(label=("true_label", lambda v: int((v == 2).any())),
+                                     p=("prob_severe", "max"))
+    if len(per):
+        lab = per.label.to_numpy()
+        pb = np.clip(per.p.to_numpy(float), _EPS, 1 - _EPS)
+        w = np.where(lab == 1, 4.0, 1.0)
+        out["any_severe_spinal"] = float(-(w * (lab * np.log(pb) + (1 - lab) * np.log(1 - pb))).sum() / w.sum())
+    else:
+        out["any_severe_spinal"] = np.nan
+    out["score"] = float(np.mean([out[k] for k in ("spinal", "foraminal", "subarticular", "any_severe_spinal")]))
+    return out

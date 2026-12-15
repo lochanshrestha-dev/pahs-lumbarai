@@ -1,0 +1,2 @@
+# Phase 2 (Stage 2 training): Kaggle images usually ship timm; pinned floor for the model code.
+timm>=0.9

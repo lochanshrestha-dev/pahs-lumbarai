@@ -106,3 +106,53 @@ def bootstrap(long_df, n_macro, n_per, seed=42):
             per_ci[col] = (np.nanpercentile(ks, [2.5, 97.5]),
                            np.nanpercentile(aus, [2.5, 97.5]) if np.isfinite(aus).any() else (np.nan, np.nan))
     return ci, per_ci
+
+
+# Verbatim from LumbarNet-25 train.py (lochanshrestha-dev/lumbar-spine-grad-cam-classification),
+# added 15 Dec 2026 for the Phase 2 reference loss. Needs torch.
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
+import torch.nn.functional as F  # noqa: E402
+from typing import Optional  # noqa: E402
+
+
+class OrdinalCrossEntropyLoss(nn.Module):
+    """
+    CrossEntropy scaled by ordinal distance between predicted and true class.
+
+    Distance weight matrix (symmetric):
+        pred:  0    1    2
+    true: 0 [1.0, 1.5, 2.0]
+          1 [1.5, 1.0, 1.5]
+          2 [2.0, 1.5, 1.0]
+    """
+    def __init__(
+        self,
+        class_weights: Optional[torch.Tensor] = None,
+        ignore_index: int = -1,
+    ):
+        super().__init__()
+        self.ignore_index  = ignore_index
+        self.class_weights = class_weights
+        w = torch.tensor([[1.0, 1.5, 2.0],
+                          [1.5, 1.0, 1.5],
+                          [2.0, 1.5, 1.0]])
+        self.register_buffer('dist_weights', w)
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        """
+        Args:
+            logits:  [N, 3]
+            targets: [N]
+        Returns:
+            scalar loss
+        """
+        mask = targets != self.ignore_index
+        if mask.sum() == 0:
+            return logits.sum() * 0.0
+        lg = logits[mask]
+        tg = targets[mask]
+        ce       = F.cross_entropy(lg, tg, weight=self.class_weights, reduction='none')
+        pred_cls = lg.argmax(dim=1)
+        dist_w   = self.dist_weights.to(tg.device)[tg, pred_cls]
+        return (ce * dist_w).mean()
