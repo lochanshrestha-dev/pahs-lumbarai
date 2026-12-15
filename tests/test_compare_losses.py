@@ -81,3 +81,15 @@ def test_compare_losses_fails_on_missing_run(tmp_path):
     r = _run(cfg_f, inputs, tmp_path)
     assert r.returncode == 1
     assert "[FAIL] Every run found" in r.stdout
+
+
+def test_ce_ord_is_reported_only(tmp_path):
+    """PI, 15 Dec 2026: ce_ord never meets the Section 8 rule, however large its gain."""
+    cfg_f, inputs = _setup(tmp_path, dict(dwce=0.8, corn=0.8, coral=0.8, ce_ord=2.0))
+    r = _run(cfg_f, inputs, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    s = json.loads((tmp_path / "out/task4_losses/summary.json").read_text())
+    ce = s["rule"]["ce_ord"]
+    assert ce["gain_at_least_0_04"] and ce["ci_excludes_zero"]
+    assert ce["reported_only"] and not ce["meets_rule"]
+    assert "neither CORN nor CORAL meets the rule" in s["verdict"]

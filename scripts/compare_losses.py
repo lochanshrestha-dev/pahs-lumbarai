@@ -18,8 +18,9 @@ Reports, in out_dir/task4_losses/:
 
 Section 8 rule: CORN or CORAL is adopted if its mean macro QWK is at least 0.04
 higher than dwce and the paired 95% interval excludes zero. CE + ordinal residual
-(ce_ord) gets the same numbers; the rule's wording names only CORN and CORAL, so
-the PI decides what it means for ce_ord.
+(ce_ord) gets the same numbers but is reported only, never adopted under the rule,
+even with a gain >= 0.04 and an interval excluding zero (PI, 15 Dec 2026, decided
+before the Task 4 results: the rule names only CORN and CORAL).
 """
 import argparse
 import json
@@ -176,13 +177,14 @@ def main():
         rule = {}
         for l in losses[1:]:
             r = d.loc[l]
-            adopt = bool(r["diff"] >= MIN_GAIN and r.lo > 0)
+            adopt = bool(l in RULE_LOSSES and r["diff"] >= MIN_GAIN and r.lo > 0)
             rule[l] = dict(diff=float(r["diff"]), lo=float(r.lo), hi=float(r.hi), p=float(r.p),
                            gain_at_least_0_04=bool(r["diff"] >= MIN_GAIN), ci_excludes_zero=bool(r.ci_excludes_zero),
-                           meets_rule=adopt, named_in_rule=l in RULE_LOSSES)
+                           meets_rule=adopt, named_in_rule=l in RULE_LOSSES,
+                           reported_only=l not in RULE_LOSSES)
             print(f"  {l:7s} {r['diff']:+.4f} (95% CI {r.lo:+.4f} to {r.hi:+.4f}, p {r.p:.3f})"
                   f"{'  -> meets the Section 8 rule' if adopt else ''}"
-                  f"{'' if l in RULE_LOSSES else '  [not named in the rule]'}")
+                  f"{'' if l in RULE_LOSSES else '  [reported only, not under the Section 8 rule]'}")
         qualifies = [l for l in RULE_LOSSES if rule.get(l, {}).get("meets_rule")]
         verdict = (f"Section 8: {' and '.join(qualifies)} meet(s) the rule; the PI picks the loss."
                    if qualifies else
