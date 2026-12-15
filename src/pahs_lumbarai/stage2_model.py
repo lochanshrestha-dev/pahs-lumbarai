@@ -31,6 +31,12 @@ from .stage2_losses import N_LOGITS
 MEAN, STD = 0.45, 0.225          # single grey channel, ImageNet-like scale
 
 
+def _mask(f: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+    """Zero a missing stack's features. torch.where, not multiplication by the flag:
+    an inf or NaN feature times 0 is NaN (Phase 2 Task 4 run 1, fp16 overflow)."""
+    return torch.where(present.bool()[:, None], f, torch.zeros_like(f))
+
+
 class CoralLayer(nn.Module):
     def __init__(self, d: int, n_thresholds: int = 2):
         super().__init__()
@@ -76,10 +82,10 @@ class Stage2Net(nn.Module):
         level [B] long -> logits [B, 5, n_logits]."""
         b = x.shape[0]
         p = present.float()
-        f_mid = self.enc_t2(self._norm(x[:, 0])) * p[:, 0:1]
+        f_mid = _mask(self.enc_t2(self._norm(x[:, 0])), present[:, 0])
         f_t1 = self.enc_t1(self._norm(torch.cat([x[:, 1], x[:, 2]])))
-        f_left, f_right = f_t1[:b] * p[:, 1:2], f_t1[b:] * p[:, 2:3]
-        f_ax = self.enc_ax(self._norm(x[:, 3])) * p[:, 3:4]
+        f_left, f_right = _mask(f_t1[:b], present[:, 1]), _mask(f_t1[b:], present[:, 2])
+        f_ax = _mask(self.enc_ax(self._norm(x[:, 3])), present[:, 3])
         s = self.shared(torch.cat([f_mid, f_ax, self.level_emb(level), p[:, [0, 3]]], dim=1))
         out = {
             "spinal_canal_stenosis": self.h_canal(s),

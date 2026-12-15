@@ -2,7 +2,7 @@
 
 PI decisions (15 Dec 2026): AdamW 3e-4, cosine decay after one warm-up epoch, batch 32,
 up to 60 epochs, early stopping on validation macro QWK (patience 10), best
-checkpoint kept; mixed precision. Augmentation on the GPU, same rules as
+checkpoint kept; mixed precision for training, float32 for prediction. Augmentation on the GPU, same rules as
 stage2_data.augment: rotation +/-10 degrees and intensity jitter, one transform per
 stack, never a flip. Missing stacks stay zero.
 
@@ -77,16 +77,22 @@ def items_to_long(items: pd.DataFrame, probs: np.ndarray) -> pd.DataFrame:
 
 @torch.no_grad()
 def predict(model, loader, loss: str, device) -> tuple[np.ndarray, float]:
+    """Validation / test predictions in float32. Not fp16: in eval mode (BatchNorm
+    running statistics) EfficientNet-B4's late pointwise convolutions reach ~6e4,
+    the fp16 limit, and overflowed to NaN in 3 of 6 runs of Task 4 session 1."""
     model.eval()
     probs, logits_all = [], []
     for b in loader:
-        with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == "cuda"):
-            lg = model(b["x"].to(device, non_blocking=True), b["present"].to(device),
-                       b["level"].to(device))
-        logits_all.append(lg.float().cpu())
+        lg = model(b["x"].to(device, non_blocking=True), b["present"].to(device),
+                   b["level"].to(device)).float()
+        logits_all.append(lg.cpu())
         probs.append(to_probs(loss, lg).cpu())
     lg = torch.cat(logits_all)
-    return torch.cat(probs).numpy(), rank_violations(loss, lg)
+    pr = torch.cat(probs).numpy()
+    bad = ~np.isfinite(pr).all(axis=(1, 2))
+    if bad.any():
+        raise FloatingPointError(f"{int(bad.sum())} of {len(pr)} items have non-finite predicted probabilities")
+    return pr, rank_violations(loss, lg)
 
 
 def evaluate(items, probs) -> dict:

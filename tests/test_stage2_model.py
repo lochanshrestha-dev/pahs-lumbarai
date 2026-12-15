@@ -124,6 +124,36 @@ def test_missing_stack_pixels_are_ignored_and_level_matters(nets):
         assert not torch.allclose(net(x, pr, lv), net(x, pr, torch.tensor([1, 2])))
 
 
+def test_missing_stack_with_non_finite_features_gives_finite_logits(nets):
+    """Task 4 session 1: an encoder overflow on a missing stack must not reach the heads."""
+    x, pr, lv = batch()
+    pr[:, 3] = False
+    net = nets["dwce"]
+    with torch.no_grad():
+        ref = net(x, pr, lv)
+        enc = net.enc_ax
+        h = enc.register_forward_hook(lambda m, i, o: torch.full_like(o, float("nan")))
+        try:
+            out = net(x, pr, lv)
+        finally:
+            h.remove()
+    assert torch.isfinite(out).all() and torch.allclose(out, ref, atol=1e-6)
+
+
+def test_predict_is_float32_and_refuses_nan(nets):
+    from pahs_lumbarai.stage2_train import predict
+    x, pr, lv = batch()
+    loader = [dict(x=x, present=pr, level=lv)]
+    p, _ = predict(nets["dwce"], loader, "dwce", torch.device("cpu"))
+    assert p.dtype == np.float32 and np.isfinite(p).all()
+    h = nets["dwce"].h_canal.register_forward_hook(lambda m, i, o: o * float("nan"))
+    try:
+        with pytest.raises(FloatingPointError):
+            predict(nets["dwce"], loader, "dwce", torch.device("cpu"))
+    finally:
+        h.remove()
+
+
 # ---------------------------------------------------------------- RSNA metric
 def test_rsna_weighted_log_loss_by_hand():
     y = np.full((2, 25), -1)
