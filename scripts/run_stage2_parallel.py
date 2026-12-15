@@ -57,8 +57,9 @@ def main():
     for name, p, f in procs:
         f.close()
         print(f"\n===== {name} (exit {p.returncode}) =====")
-        print("\n".join(l for l in (logs / f"{name}.log").read_text().splitlines()
-                        if "Warning" not in l and "warn(" not in l)[-60:]))
+        lines = [l for l in (logs / f"{name}.log").read_text().splitlines()
+                 if "Warning" not in l and "warn(" not in l]
+        print("\n".join(lines[-60:]))
         ok &= p.returncode == 0
     sys.exit(0 if ok else 1)
 
