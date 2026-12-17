@@ -76,7 +76,17 @@ def test_compare_localizer_end_to_end(tmp_path):
     s = json.loads((out / "summary.json").read_text())
     assert all(c["passed"] for c in s["checks"])
     assert s["localization_limitation"] and "headline limitation" in s["verdict"]
-    assert s["boundary_rule"].startswith("not applied")
+    b = pd.read_csv(out / "boundary.csv").set_index(["arm", "boundary"])
+    assert len(b) == 9 and b.index[b.rule].tolist() == [("nnunet", "outer_pair")]
+    pl = pd.read_csv(out / "per_level.csv").set_index("level")
+    for arm in ("coords", "nnunet"):
+        q = pl[arm]
+        mid = q[["l2_l3", "l3_l4", "l4_l5"]].mean()
+        assert np.isclose(b.loc[(arm, "outer_pair"), "drop"], mid - q[["l1_l2", "l5_s1"]].mean())
+        assert np.isclose(b.loc[(arm, "l5_s1"), "drop"], mid - q["l5_s1"])
+        assert np.isclose(b.loc[(arm, "l1_l2"), "drop"], mid - q["l1_l2"])
+    assert (b.lo <= b["drop"]).all() and (b["drop"] <= b.hi).all()
+    assert s["boundary_triggered"] == bool(b.loc[("nnunet", "outer_pair"), "drop"] >= 0.05)
     gap = pd.read_csv(out / "gap.csv")
     q = gap[gap.metric == "macro_qwk"].set_index("subset")
     # only validation studies are dropped; train rows of the review are ignored
@@ -104,3 +114,25 @@ def test_fails_on_missing_run(tmp_path):
     r = _run(cfg_f, inputs, verdicts)
     assert r.returncode == 1
     assert "[FAIL] Every run found" in r.stdout
+
+
+def test_boundary_rule_triggers_on_worse_outer_levels():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from compare_localizer import boundary_bootstrap
+    from pahs_lumbarai.constants import LABEL_COLS
+    rng = np.random.default_rng(1)
+    n = 120
+    ids = np.repeat(np.arange(n), 25)
+    cols = np.tile(LABEL_COLS, n)
+    y = rng.integers(0, 3, n * 25)
+    outer = np.array([c.endswith(("l1_l2", "l5_s1")) for c in cols])
+
+    def arm(err_outer):
+        p = y.copy()
+        bad = rng.random(len(y)) < np.where(outer, err_outer, 0.1)
+        p[bad] = rng.integers(0, 3, bad.sum())
+        return pd.DataFrame(dict(study_id=ids, condition_level=cols, true_label=y, pred_label=p))
+    b = boundary_bootstrap(dict(coords=[arm(0.1)], nnunet=[arm(0.5)]), 200).set_index(["arm", "boundary"])
+    assert b.loc[("nnunet", "outer_pair"), "lo"] > 0.05
+    assert abs(b.loc[("coords", "outer_pair"), "drop"]) < 0.05
+    assert b.loc[("nnunet_minus_coords", "outer_pair"), "lo"] > 0

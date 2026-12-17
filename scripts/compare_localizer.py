@@ -13,6 +13,7 @@ Reports, in out_dir/task5_localizer/:
   gap.csv            nnU-Net minus coordinates, paired bootstrap (seed means), for every
                      validation subset: all studies; without the level-shift studies
                      (>= 4 levels shifted, Task 6 review); without each PI verdict class
+  boundary.csv       Section 8 boundary drop per arm, with CI (pair, L1-L2, L5-S1)
   per_level.csv      per arm and level: mean of the five outputs' QWK (seed means)
   summary.json       checks, the Section 8 numbers and the tables above
 
@@ -22,10 +23,12 @@ point estimate of the seed means; the CI is reported). The rule is applied to al
 validation studies; the subsets without level-shift studies are reported only.
 
 Section 8, segmentation boundary errors (QWK at boundary-adjacent levels >= 0.05 lower
-than at the other levels): protocol v5 does not say which levels are boundary-adjacent.
-Until the PI defines them, both readings are reported for both arms and no rule is applied:
-  l5s1       L5-S1 vs the mean of L1-L2..L4-L5
-  junctions  mean of L1-L2 and L5-S1 vs the mean of L2-L3..L4-L5
+than at the other levels). Boundary-adjacent = L1-L2 and L5-S1 (PI, 17 Dec 2026); the
+other levels = L2-L3, L3-L4, L4-L5. The rule is applied to that pair, on the nnU-Net arm,
+on the point estimate of the seed means; the bootstrap CI is reported. L1-L2 and L5-S1 are
+each also reported alone against the same three levels (boundary.csv); they carry no rule.
+The coordinate arm's drop is reported beside it: it has no segmentation step, so it shows
+how much of the drop comes from the levels themselves.
 """
 import argparse
 import json
@@ -44,7 +47,7 @@ from compare_losses import find_run, run_metrics  # noqa: E402
 from pahs_lumbarai import paths  # noqa: E402
 from pahs_lumbarai.bootstrap import paired_bootstrap  # noqa: E402
 from pahs_lumbarai.config import file_sha256, load_config  # noqa: E402
-from pahs_lumbarai.constants import BOOTSTRAP_HEADLINE, LABEL_COLS  # noqa: E402
+from pahs_lumbarai.constants import BOOTSTRAP_HEADLINE, BOOTSTRAP_SEED, LABEL_COLS  # noqa: E402
 from pahs_lumbarai.labels import load_labels  # noqa: E402
 from pahs_lumbarai.metrics import summarize, validate_long  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
@@ -53,8 +56,9 @@ ARMS = ("coords", "nnunet")
 GAP_LIMIT = 0.05
 BOUNDARY_DROP = 0.05
 LEVELS = ["l1_l2", "l2_l3", "l3_l4", "l4_l5", "l5_s1"]
-READINGS = {"l5s1": (["l5_s1"], ["l1_l2", "l2_l3", "l3_l4", "l4_l5"]),
-            "junctions": (["l1_l2", "l5_s1"], ["l2_l3", "l3_l4", "l4_l5"])}
+MIDDLE = ["l2_l3", "l3_l4", "l4_l5"]
+BOUNDARY = {"outer_pair": ["l1_l2", "l5_s1"],     # Section 8 rule (PI, 17 Dec 2026)
+            "l1_l2": ["l1_l2"], "l5_s1": ["l5_s1"]}  # reported only
 METRICS = ["macro_qwk", "macro_qwk_l2l3_to_l4l5", "macro_auc_severe", "rsna_score"]
 DEFAULT_VERDICTS = "outputs/task6/level_shift_review/level_shift_review.csv"
 
@@ -70,12 +74,64 @@ def per_level_qwk(vp: pd.DataFrame) -> pd.Series:
     return q.groupby(q.index.map(level_of)).mean().reindex(LEVELS)
 
 
-def boundary_readings(levels: pd.Series) -> dict:
-    out = {}
-    for name, (edge, rest) in READINGS.items():
-        e, r = float(levels[edge].mean()), float(levels[rest].mean())
-        out[name] = dict(boundary=e, other=r, drop=r - e, drop_at_least_0_05=bool(r - e >= BOUNDARY_DROP))
-    return out
+def _drops(levels: np.ndarray) -> np.ndarray:
+    """Middle-level mean minus boundary-level mean; levels [..., 5] -> [..., len(BOUNDARY)]."""
+    ix = [LEVELS.index(lv) for lv in MIDDLE]
+    mid = levels[..., ix].mean(-1)
+    return np.stack([mid - levels[..., [LEVELS.index(lv) for lv in lvs]].mean(-1)
+                     for lvs in BOUNDARY.values()], -1)
+
+
+def _level_qwk(conf: np.ndarray) -> np.ndarray:
+    """Per-level mean QWK from confusion counts [..., 25, 3, 3] (true, predicted), same
+    definition as metrics.qwk; outputs with a single true grade are left out."""
+    conf = conf.astype(float)
+    rt, ct = conf.sum(-1), conf.sum(-2)
+    w = (np.arange(3)[:, None] - np.arange(3)[None]) ** 2
+    with np.errstate(all="ignore"):
+        den = np.einsum("...i,...j,ij->...", rt, ct, w) / rt.sum(-1)
+        q = 1.0 - (conf * w).sum((-1, -2)) / den
+    q[((rt > 0).sum(-1) < 2) | (den == 0)] = np.nan
+    lev = np.array([level_of(c) for c in LABEL_COLS])
+    return np.stack([np.nanmean(q[..., lev == lv], -1) for lv in LEVELS], -1)
+
+
+def boundary_bootstrap(preds: dict, n_boot: int, seed: int = BOOTSTRAP_SEED) -> pd.DataFrame:
+    """Section 8 boundary drop per arm and the nnU-Net minus coordinates difference, seed
+    means, resampling studies; both arms are scored on the same resampled studies."""
+    ids = np.sort(preds[ARMS[0]][0].study_id.unique())
+    out_ix = {c: i for i, c in enumerate(LABEL_COLS)}
+    conf = {}
+    for a in ARMS:
+        conf[a] = []
+        for vp in preds[a]:
+            c = np.zeros((len(ids), 25, 3, 3), dtype=np.int64)
+            np.add.at(c, (np.searchsorted(ids, vp.study_id), vp.condition_level.map(out_ix).to_numpy(),
+                          vp.true_label.to_numpy(int), vp.pred_label.to_numpy(int)), 1)
+            conf[a].append(c.reshape(len(ids), -1))
+    rng = np.random.default_rng(seed)
+    counts = np.stack([np.bincount(rng.integers(0, len(ids), len(ids)), minlength=len(ids))
+                       for _ in range(n_boot)])
+
+    def arm_levels(a, w):
+        return np.mean([_level_qwk((w @ c).reshape(-1, 25, 3, 3)) for c in conf[a]], 0)
+
+    full = {a: arm_levels(a, np.ones((1, len(ids)), dtype=np.int64))[0] for a in ARMS}
+    boot = {a: _drops(arm_levels(a, counts)) for a in ARMS}
+    point = {a: _drops(full[a]) for a in ARMS}
+    point["nnunet_minus_coords"] = point["nnunet"] - point["coords"]
+    boot["nnunet_minus_coords"] = boot["nnunet"] - boot["coords"]
+    rows = []
+    for a in point:
+        lo, hi = np.nanpercentile(boot[a], [2.5, 97.5], axis=0)
+        for k, name in enumerate(BOUNDARY):
+            q = full.get(a)
+            rows.append(dict(
+                arm=a, boundary=name, rule=bool(a == "nnunet" and name == "outer_pair"),
+                qwk_boundary=np.nan if q is None else q[[LEVELS.index(x) for x in BOUNDARY[name]]].mean(),
+                qwk_middle=np.nan if q is None else q[[LEVELS.index(x) for x in MIDDLE]].mean(),
+                drop=point[a][k], lo=lo[k], hi=hi[k]))
+    return pd.DataFrame(rows)
 
 
 def load_verdicts(path, va_ids) -> pd.DataFrame:
@@ -218,12 +274,21 @@ def main():
         per_level = pd.DataFrame(pl)
         per_level.index.name = "level"
         per_level.to_csv(res_dir / "per_level.csv")
-        boundary = {a: boundary_readings(pl[a]) for a in ARMS}
+        boundary = boundary_bootstrap(preds, args.n_boot)
+        boundary.to_csv(res_dir / "boundary.csv", index=False)
+        rule = boundary[boundary.rule].iloc[0]
+        boundary_triggered = bool(rule["drop"] >= BOUNDARY_DROP)
         print("\nPer-level QWK (mean of the five outputs, seed means):")
         print(per_level.T.round(3).to_string())
-        print("\nBoundary-level drop (other levels minus boundary levels); definition pending, no rule applied:")
-        for a in ARMS:
-            print("  " + a + ": " + ", ".join(f"{k} {v['drop']:+.3f}" for k, v in boundary[a].items()))
+        print("\nBoundary drop = mean QWK at L2-L3..L4-L5 minus QWK at the boundary level(s) (95% CI):")
+        for _, x in boundary.iterrows():
+            print(f"  {x.arm:20s} {x.boundary:10s} {x['drop']:+.3f} ({x.lo:+.3f} to {x.hi:+.3f})"
+                  + ("   <- Section 8 rule" if x.rule else ""))
+        boundary_verdict = (f"Section 8: nnU-Net QWK at L1-L2 and L5-S1 is {rule['drop']:.3f} lower than at "
+                            f"L2-L3..L4-L5, {'>=' if boundary_triggered else '<'} {BOUNDARY_DROP} -> "
+                            + ("rule TRIGGERED (protocol action: switch stage 1b to a SPINEPS-style two-phase "
+                               "segmenter; nnU-Net kept on validation as a PI deviation, docs/protocol_deviations.md)." if boundary_triggered else "rule not triggered."))
+        print("\n" + boundary_verdict)
 
         verdict = (f"Section 8: validation macro QWK gap {-main_gap['diff']:.3f} "
                    f"{'>' if limitation else '<='} {GAP_LIMIT} -> "
@@ -232,8 +297,9 @@ def main():
         print("\n" + verdict)
         summary.update(arms=arms.reset_index().to_dict("records"), gap=gap.to_dict("records"),
                        localization_limitation=limitation, verdict=verdict,
-                       per_level=per_level.reset_index().to_dict("records"), boundary_readings=boundary,
-                       boundary_rule="not applied: boundary-adjacent levels not yet defined by the PI",
+                       per_level=per_level.reset_index().to_dict("records"), boundary=boundary.to_dict("records"),
+                       boundary_rule="L1-L2 and L5-S1 vs L2-L3..L4-L5, nnU-Net arm (PI, 17 Dec 2026)",
+                       boundary_triggered=boundary_triggered, boundary_verdict=boundary_verdict,
                        n_boot=args.n_boot)
 
     (res_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=float))

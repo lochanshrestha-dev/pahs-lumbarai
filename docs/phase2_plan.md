@@ -44,7 +44,7 @@ Later or out of scope:
 
 The test set is used once (protocol 3, step 7). So every Section 8 decision made during Phase 2 is made on **validation** seed means, with the paired bootstrap over validation studies. **[proposed]** This covers:
 - whether an ordinal loss is adopted (≥ 0.04 and CI excluding 0);
-- the boundary-level QWK rule (≥ 0.05 lower);
+- the boundary-level QWK rule (≥ 0.05 lower), with boundary-adjacent = L1–L2 and L5–S1 against L2–L3 to L4–L5, and L5–S1 also reported separately (PI, 17 Dec 2026);
 - the coordinates-vs-segmentation gap (> 0.05).
 
 On test, the frozen configurations are evaluated once and the same rules are reported again. Validation QWK ran lower than test in the baseline (0.274 vs 0.326), so neither is over-read.
@@ -72,6 +72,10 @@ On test, the frozen configurations are evaluated once and the same rules are rep
 - **Training settings as proposed:** three EfficientNet-B4 encoders with ImageNet weights, 5 slices as channels, AdamW 3e-4 with cosine decay, batch 32, up to 60 epochs, early stopping on validation macro QWK with patience 10.
 - **Miscounted and level-shift train studies stay** in the nnU-Net arm's training data. Results are reported with and without them.
 - **ViT/ensembles and the cropping-vs-localization analysis are deferred** until after Task 6.
+
+## Protocol deviation (17 Dec 2026)
+
+The Section 8 boundary rule triggered on validation in Task 5. The PI kept nnU-Net instead of switching to a SPINEPS-style segmenter. See `protocol_deviations.md`.
 
 ## Still open
 

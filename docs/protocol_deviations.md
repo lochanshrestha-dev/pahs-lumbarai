@@ -1,0 +1,29 @@
+# Protocol deviations
+
+Deviations from protocol v5 (`PAHS-LumbarAI_Protocol_v5.md`) decided during Phase 2. The protocol text is not edited. Phase 1 deviations are listed in `phase1_report.md`.
+
+## 1. Segmentation boundary rule triggered, segmenter not switched (PI, 17 Dec 2026)
+
+**Rule (Section 8, "Segmentation boundary errors").** If disc–vertebra boundary Dice is below 0.85, or QWK at boundary-adjacent levels is at least 0.05 lower than at other levels, switch stage 1b to a SPINEPS-style two-phase segmenter. Either condition alone triggers it.
+
+**Definition.** The protocol does not name the boundary-adjacent levels. The PI defined them on 17 Dec 2026 as L1–L2 and L5–S1 together, against L2–L3, L3–L4 and L4–L5, with L5–S1 also reported separately. The definition was set after the per-level validation results had been seen. L5–S1 alone would also have met the threshold.
+
+**What happened.** The QWK condition was met on validation (296 studies, 3 seeds per arm, seed means, 2,000 bootstrap resamples):
+
+| QWK drop (95% CI) | nnU-Net crops | Coordinate crops | Difference |
+|---|---|---|---|
+| L1–L2 and L5–S1 (the rule) | 0.090 (0.035 to 0.157) | 0.060 (−0.001 to 0.138) | 0.029 (−0.029 to 0.080) |
+| L5–S1 alone | 0.110 (0.044 to 0.173) | 0.072 (0.000 to 0.152) | 0.038 (−0.031 to 0.099) |
+| L1–L2 alone | 0.069 (−0.018 to 0.183) | 0.049 (−0.057 to 0.195) | 0.020 (−0.074 to 0.099) |
+
+The Dice condition was not met: boundary surface Dice on held-out SPIDER was 0.856 to 0.893 across levels. That measure replaced an earlier band Dice on 9 Dec 2026, after the band Dice had scored below 0.85 (`phase1_report.md`).
+
+**Deviation.** The nnU-Net localizer is kept. Stage 1b is not switched to a SPINEPS-style segmenter at this point.
+
+**Reason.** The rule is meant to catch segmentation errors. The coordinate crops use no segmentation and show a drop of 0.060 at the same levels, and the extra drop with nnU-Net is not clearly different from zero. The evidence does not show that segmentation causes the drop.
+
+**Limits of that reason.** The interval for the extra drop is wide, so a segmentation contribution is not ruled out. Overall, nnU-Net crops score 0.075 lower in macro QWK than coordinate crops (CI 0.045 to 0.102), which triggers a separate Section 8 rule. That rule is followed: the gap is a headline limitation of the PAHS results, with no deployment recommendation.
+
+**Timing.** Decided on validation results, before any Stage 2 result on the test set.
+
+**Reporting.** The paper states that the rule was triggered, that it was not followed, and why. The same numbers are reported on test in Task 6.
