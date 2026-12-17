@@ -64,6 +64,7 @@ On test, the frozen configurations are evaluated once and the same rules are rep
 6. **Final test evaluation** (protocol step 7): after the PI freezes the configurations, the chosen reference arm and the nnU-Net arm are evaluated once on test against the LumbarNet-25 saved predictions.
    - Reported: every Section 6.1 metric, with paired bootstrap (2,000 / 1,000 resamples) and the restricted analysis (outputs with ≥ 5 Severe).
    - H1 and H2 are judged with Section 8's last rule.
+   - Calibration (PI, 17 Dec 2026): one temperature per model, fitted on all of validation (unweighted log loss) and frozen before test; validation calibration reported cross-fitted over two study-level halves. Primary metrics stay on raw probabilities; calibration metrics (RSNA weighted log loss, log loss, Brier, P(Severe) reliability) reported raw and temperature-scaled. See CLAUDE.md, "Calibration before test".
 
 ## PI decisions (15 Dec 2026)
 
