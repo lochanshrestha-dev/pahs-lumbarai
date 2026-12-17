@@ -1,0 +1,121 @@
+{
+  "decision": "PI, 17 Dec 2026: one temperature per model, unweighted log loss, fitted on all of validation, frozen before test",
+  "split_sha256": "496d2adc85962912bb35af48008c303215cdef963db28278733ecc37ebed9645",
+  "split_seed_for_halves": 42,
+  "models": {
+    "coords_dwce_s42": {
+      "T": 3.2752818478942483,
+      "T_half_a": 3.354976226281836,
+      "T_half_b": 3.1929869410807936,
+      "nll_raw": 0.7932981202893232,
+      "nll_scaled_in_sample": 0.4749996528761254,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "coords",
+      "seed": 42,
+      "commit": "ff85402c399d2ec20a99feccae190a69db1e8997",
+      "best_epoch": 17,
+      "best_val_qwk": 0.5414846078392123,
+      "val_predictions_sha256": "1ee9357cc80ef67a7b634dd8f6c4f65d8bb7143079683f4eabd47c561f365eeb",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    },
+    "coords_dwce_s43": {
+      "T": 4.211879274555454,
+      "T_half_a": 4.284973937739066,
+      "T_half_b": 4.136505215913768,
+      "nll_raw": 1.0017169169007036,
+      "nll_scaled_in_sample": 0.46435954478059743,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "coords",
+      "seed": 43,
+      "commit": "ff85402c399d2ec20a99feccae190a69db1e8997",
+      "best_epoch": 29,
+      "best_val_qwk": 0.5590342988781092,
+      "val_predictions_sha256": "010f4923782c136c61f37622edeb3e3b634cf02552878786b178e6120730c7ac",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    },
+    "coords_dwce_s44": {
+      "T": 4.785498963952736,
+      "T_half_a": 4.851870913341506,
+      "T_half_b": 4.716747131411654,
+      "nll_raw": 1.1005307731414542,
+      "nll_scaled_in_sample": 0.45347226311538885,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "coords",
+      "seed": 44,
+      "commit": "ff85402c399d2ec20a99feccae190a69db1e8997",
+      "best_epoch": 41,
+      "best_val_qwk": 0.5566694385789799,
+      "val_predictions_sha256": "be7112b1ac2aaf1ef5cbb5a70f8ca9a48968e0e4283056ea4b9cea74f64bd4eb",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    },
+    "nnunet_dwce_s42": {
+      "T": 2.7105877519564046,
+      "T_half_a": 2.7573713601032654,
+      "T_half_b": 2.6620900773587888,
+      "nll_raw": 0.7245469841234747,
+      "nll_scaled_in_sample": 0.5152119808076477,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "nnunet",
+      "seed": 42,
+      "commit": "550b86d35077cb78480baaf54abb8aeb387ad466",
+      "best_epoch": 13,
+      "best_val_qwk": 0.4679741230296211,
+      "val_predictions_sha256": "ef1374c6aea3bbde2d765eb53763b672b8b2c8e74784e00def7c00a7779e6a4a",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    },
+    "nnunet_dwce_s43": {
+      "T": 3.841886582757103,
+      "T_half_a": 3.8834954727597166,
+      "T_half_b": 3.7987434250855787,
+      "nll_raw": 0.9453577412870091,
+      "nll_scaled_in_sample": 0.4867927114196214,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "nnunet",
+      "seed": 43,
+      "commit": "550b86d35077cb78480baaf54abb8aeb387ad466",
+      "best_epoch": 24,
+      "best_val_qwk": 0.4801127056578826,
+      "val_predictions_sha256": "7e193d3af030d55eacdd3006c294275185eab1fa182aec6575dc4a2bc62a1a61",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    },
+    "nnunet_dwce_s44": {
+      "T": 2.571091106917283,
+      "T_half_a": 2.5957678087550557,
+      "T_half_b": 2.5460869673914948,
+      "nll_raw": 0.717423526747643,
+      "nll_scaled_in_sample": 0.526050065911952,
+      "n_labels": 7286,
+      "loss": "dwce",
+      "source": "nnunet",
+      "seed": 44,
+      "commit": "550b86d35077cb78480baaf54abb8aeb387ad466",
+      "best_epoch": 13,
+      "best_val_qwk": 0.48335292096735893,
+      "val_predictions_sha256": "d6d31f64992f23fdc8368b6a06d4aa697a07e38243503f05c9748f5fc893d8cf",
+      "fitted_on": "all validation labels",
+      "objective": "unweighted multiclass log loss"
+    }
+  },
+  "exploratory_seed_average": {
+    "coords_dwce": {
+      "n_models": 3,
+      "T_half_a": 2.6435961646162407,
+      "T_half_b": 2.540668931025074
+    },
+    "nnunet_dwce": {
+      "n_models": 3,
+      "T_half_a": 1.878522265516549,
+      "T_half_b": 1.8634985040182055
+    }
+  }
+}

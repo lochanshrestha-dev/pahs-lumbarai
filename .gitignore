@@ -9,3 +9,4 @@ outputs/
 data/*
 !data/manifests/
 .DS_Store
+!data/calibration/
