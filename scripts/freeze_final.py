@@ -36,8 +36,11 @@ from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
 RULES = {
     "primary": "macro QWK over 25 outputs at argmax, raw probabilities, seed means, against LumbarNet-25",
     "co_primary": "L4-L5 canal false-positive rate at argmax; macro Severe AUC",
-    "H1": "macro QWK higher than LumbarNet-25, paired 95% CI excluding zero, judged for each arm",
-    "H2": "L4-L5 canal FPR lower than LumbarNet-25, paired 95% CI excluding zero, judged for each arm",
+    "primary_arm": "coords (PI, 17 Dec 2026); the nnU-Net arm is reported beside it",
+    "H1": "macro QWK higher than LumbarNet-25, paired 95% CI excluding zero",
+    "H2": "L4-L5 canal FPR lower than LumbarNet-25, paired 95% CI excluding zero",
+    "ablations": "LumbarNet-25 T2 + T1 and T2-only, argmax only; files identified by "
+                 "SHA-256 in docs/task6_frozen_choices.md",
     "localization_gap": "nnU-Net minus coordinates macro QWK; a drop above 0.05 is a headline limitation",
     "boundary": "L1-L2 and L5-S1 against L2-L3 to L4-L5, nnU-Net arm; reported on test, "
                 "nnU-Net kept (docs/protocol_deviations.md)",

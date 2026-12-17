@@ -194,7 +194,7 @@ def main():
                                         for k, lab in (("macro_qwk", "QWK"), ("macro_auc_severe", "Severe AUC")))
               + f", L4-L5 FPR {f.value:.3f} ({f.lo:.3f} to {f.hi:.3f})")
     for h in summary["hypotheses"] or []:
-        print(f"  {h['hypothesis']} {h['arm']}: {h['diff']:+.3f} ({h['lo']:+.3f} to {h['hi']:+.3f}) "
+        print(f"  {h['hypothesis']} {h['arm']}{' (primary)' if h['primary'] else ''}: {h['diff']:+.3f} ({h['lo']:+.3f} to {h['hi']:+.3f}) "
               f"-> {'supported' if h['supported'] else 'not supported'}")
     print(f"  nnU-Net minus coordinates QWK {gap['diff']:+.3f} ({gap.lo:+.3f} to {gap.hi:+.3f}); "
           f"boundary drop {rule['drop']:+.3f} ({rule.lo:+.3f} to {rule.hi:+.3f})")

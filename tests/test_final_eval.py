@@ -80,13 +80,19 @@ def world(tmp_path_factory):
 
 def test_rehearsal_end_to_end(world):
     r = _script("eval_final.py", "--config", world / "cfg.yaml", "--partition", "val", "--pred-dir", world / "pred",
-                "--baseline", world / "base.csv", "--freeze", world / "freeze.json", "--n-boot", 60)
+                "--baseline", world / "base.csv", "--extra", f"ablation={world / 'base.csv'}",
+                "--freeze", world / "freeze.json", "--n-boot", 60)
     assert r.returncode == 0, r.stdout + r.stderr
     out = world / "out/final_eval_val"
     s = json.loads((out / "summary.json").read_text())
     assert s["rehearsal"] and all(c["passed"] for c in s["checks"])
     assert {(h["hypothesis"], h["arm"]) for h in s["hypotheses"]} == {(h, a) for h in ("H1", "H2") for a in fe.ARMS}
     assert all(h["supported"] for h in s["hypotheses"] if h["hypothesis"] == "H1")
+    hd = pd.read_csv(out / "headline_diffs_argmax.csv").set_index(["arm", "reference", "metric"])
+    assert hd.loc[("ablation", "lumbarnet25", "macro_qwk"), "diff"] == 0      # same predictions
+    assert np.isclose(hd.loc[("coords", "ablation", "macro_qwk"), "diff"],
+                      hd.loc[("coords", "lumbarnet25", "macro_qwk"), "diff"])
+    assert {h["arm"] for h in s["hypotheses"] if h["primary"]} == {"coords"}
     assert s["threshold_arms"] == ["lumbarnet25", "coords", "nnunet"]
     # tables agree with metrics.summarize, and seed means with the bootstrap point estimates
     g = pd.read_csv(out / "metrics_argmax.csv")

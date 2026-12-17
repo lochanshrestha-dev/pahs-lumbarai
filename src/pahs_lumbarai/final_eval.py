@@ -22,6 +22,7 @@ from .metrics import (PROB_COLS, Arrays, apply_severe_thresholds, binary_counts,
 
 ARMS = ("coords", "nnunet")                  # configuration (a) and (b)
 BASELINE_ARM = "lumbarnet25"
+PRIMARY_ARM = "coords"                       # for H1 and H2 (PI, 17 Dec 2026, before test)
 MIN_SEVERE_RESTRICTED = 5
 L4L5_CANAL = "spinal_canal_stenosis_l4_l5"
 GRADES = ("normal_mild", "moderate", "severe")
@@ -207,13 +208,14 @@ def fpr_pairs(arms: dict, n_boot: int, seed: int) -> pd.DataFrame:
 # --- hypotheses (protocol Section 2, judged with Section 8's last rule) ----------------
 def hypotheses(diffs: pd.DataFrame, fpr: pd.DataFrame) -> list[dict]:
     """H1: macro QWK higher than LumbarNet-25; H2: L4-L5 canal FPR lower. Both at argmax,
-    each needing a paired 95% interval that excludes zero."""
+    each needing a paired 95% interval that excludes zero. Judged on PRIMARY_ARM; the
+    nnU-Net arm is reported beside it (primary=False)."""
     out = []
     for arm in ARMS:
         q = diffs[(diffs.arm == arm) & (diffs.reference == BASELINE_ARM) & (diffs.metric == "macro_qwk")].iloc[0]
         f = fpr[(fpr.arm == arm) & (fpr.reference == BASELINE_ARM)].iloc[0]
-        out.append(dict(hypothesis="H1", arm=arm, diff=float(q["diff"]), lo=float(q.lo), hi=float(q.hi),
+        out.append(dict(hypothesis="H1", arm=arm, primary=arm == PRIMARY_ARM, diff=float(q["diff"]), lo=float(q.lo), hi=float(q.hi),
                         supported=bool(q.lo > 0)))
-        out.append(dict(hypothesis="H2", arm=arm, diff=float(f.value), lo=float(f.lo), hi=float(f.hi),
+        out.append(dict(hypothesis="H2", arm=arm, primary=arm == PRIMARY_ARM, diff=float(f.value), lo=float(f.lo), hi=float(f.hi),
                         supported=bool(f.hi < 0)))
     return out

@@ -10,3 +10,4 @@ data/*
 !data/manifests/
 .DS_Store
 !data/calibration/
+!data/final_eval/
