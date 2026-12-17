@@ -77,7 +77,7 @@ On test, the frozen configurations are evaluated once and the same rules are rep
 
 The Section 8 boundary rule triggered on validation in Task 5. The PI kept nnU-Net instead of switching to a SPINEPS-style segmenter. See `protocol_deviations.md`.
 
-## Still open
+## Confirmed as built (PI, 17 Dec 2026)
 
-1. **Bundle → encoder mapping and missing-stack handling** as described under Model (not yet explicitly confirmed).
-2. **Axial angle tie** (`slices.angle_tie_deg` = 3°): confirm, since the bundles already use it.
+1. **Bundle → encoder mapping and missing-stack handling** as described under Model.
+2. **Axial angle tie** (`slices.angle_tie_deg` = 3°).
