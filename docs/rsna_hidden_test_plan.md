@@ -1,6 +1,6 @@
 # Plan: the frozen pipeline on the RSNA hidden test set
 
-**Status: DRAFT, 18 December 2026. Not signed. Access granted; nothing downloaded or read.**
+**Status: DRAFT, 18 December 2026. Not signed. The MIRA file holds no hidden test set (checklist below); Amendment 1 moves the plan to a Kaggle late submission.**
 Timing, as it happened: the MIRA download link is dated 18 Dec 2026 02:42 UTC; this plan was first committed at 02:44 UTC (7ffc75c), so the access request came before the plan, not after. Nothing from the release had been seen when it was written. Before the PI signs, only the zip's table of contents (file names and sizes) may be read, to run the checklist under Data; no image or label file is opened or extracted until the plan is signed. So every choice below is still fixed before any hidden-test data is seen. The link is a credential (valid to 25 Dec 2026): it never goes into the repo or into notebook code, only into a Kaggle secret. Once the PI signs, nothing here changes; any later change is a new, dated amendment that says why.
 
 ## Why
@@ -21,6 +21,8 @@ This is post-freeze work and is labelled exploratory everywhere. It does not tou
   1. the test labels are in the release (if they are not, this plan stops here);
   2. the list of public and private studies;
   3. no study overlaps with the 1,975 in the competition `train.csv` (any overlap is dropped and reported).
+
+**Checklist result, 18 Dec 2026** (`kaggle-hidden-test-toc` v2, a1989b3, CPU; table of contents only, 28.5 MB of 29.9 GB read, no member file opened; local copy `outputs/hidden_test_toc/`). The file behind the MIRA link (`rsna-2024-lsdd.zip`) is the Kaggle competition package, not the hidden test set: 1,975 training studies (all 1,975 in `train.csv`), one test study (44036939, the competition's single example), and `train.csv`, `train_label_coordinates.csv`, `train_series_descriptions.csv`, `test_series_descriptions.csv` (136 bytes), `sample_submission.csv`. 1 study not in `train.csv` against 716 expected, no overlap. **Item 1 fails: no test labels and no hidden-test images in this file, so the plan stops here** until a release that holds them is found on MIRA, when the checklist is run again on it.
 
 ## What is frozen
 
@@ -82,6 +84,30 @@ This plan covers the Phase 2 frozen nnU-Net arm only. Any later model (ViT branc
 - They trained directly on this metric and ensembled many models; ours is one model per seed, trained for grading, with calibration added afterwards.
 - Our pipeline was designed to run on two free T4 GPUs.
 - Our model and plan were fixed before seeing this data. The teams' final submissions were chosen with feedback from the public leaderboard.
+
+## Amendment 1 (18 Dec 2026): Kaggle late submission instead of a download
+
+**Why.** The MIRA release is the competition package (checklist result under Data), and the PI found no other dataset on MIRA. The hidden test set can be reached only through Kaggle: the competition still takes late submissions, which Kaggle runs on its own copy of the hidden test images and scores with the official metric. Late scores are not placed on the leaderboard but are on the same studies and metric.
+
+**What changes.**
+- *Data.* No hidden-test image or label ever reaches us. Kaggle runs our notebook offline on the hidden `test_images`; we get back one public score (272 studies) and one private score (444) per submission. The storage and checklist rules above no longer apply.
+- *Submissions, fixed now.* Exactly four:
+
+  | # | What | Role |
+  |---|---|---|
+  | S1–S3 | nnU-Net arm, dwce, seed 42 / 43 / 44, each with its frozen temperature | **primary**: mean of the three private scores; each seed's score and the public scores also reported |
+  | S4 | the same three models, temperature-scaled probabilities averaged | exploratory |
+
+  Raw (unscaled) probabilities are not submitted: each would cost a submission and the raw log loss is already reported on our own test split.
+- *Failed submissions.* A submission that returns an error instead of a score may be fixed and resubmitted. A fix may touch only the offline packaging or the reader for Kaggle's layout, never a frozen part (table above). A submission that returns a score is final and is never resubmitted. Every attempt is logged in this file: date, commit, notebook version, status, score.
+- *Dropped, since labels never reach us:* QWK, pooled QWK, AC1, Severe AUC, L4–L5 false-positive rate, bootstrap CIs, the score without failed studies and the list of failed studies. Studies the pipeline can't process still get the training-set class frequencies per condition (unchanged).
+- *Code.* The notebook runs with internet off: the repository at the signed commit, the pinned packages (wheels), the nnU-Net model, the three Stage 2 checkpoints and the frozen files are attached as private Kaggle datasets, and their SHA-256 hashes are checked in the notebook against `freeze.json` and `stage2_temperatures.json`. The only new code is a mode that takes the study list from `test_images` instead of the split manifest and runs the nnU-Net arm without labels. **Before any submission**, the same notebook, pointed at our own 296 test studies, must reproduce the Phase 2 nnU-Net test bundles and predictions exactly (predictions only; no metric is computed), and it must write a valid `submission.csv` for the competition's single example study.
+- *Comparison.* Unchanged: the top-20 private scores above. The full private leaderboard (needed if our score falls below 20th) is saved before the first submission, not after.
+
+## Submission log
+
+| Date | # | Commit | Notebook version | Status | Public | Private |
+|---|---|---|---|---|---|---|
 
 ## Sign-off
 
