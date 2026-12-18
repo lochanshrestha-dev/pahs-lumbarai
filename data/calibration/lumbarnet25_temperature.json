@@ -1,0 +1,14 @@
+{
+  "model": "lumbarnet25",
+  "T": 0.8195404312844073,
+  "at_bound": false,
+  "n_val_labels": 7286,
+  "nll_val_raw": 0.7542548183547289,
+  "nll_val_scaled": 0.748793646117926,
+  "T_half_a": 0.807694920679031,
+  "T_half_b": 0.8316420720726773,
+  "val_predictions": "outputs/phase2_task6/baseline-val/outputs/lumbarnet25_val/val_set_predictions.csv",
+  "val_predictions_sha256": "a83e33ec6ea5bbb8f75fe293e6acc361d523ce0e1feab29205548e6c3283070f",
+  "fitted": "2026-12-18",
+  "note": "Fitted on validation only, after the test results had been read (PI request, 18 Dec 2026). Same method as the frozen Stage 2 temperatures."
+}

@@ -84,6 +84,22 @@ def qwk(y: np.ndarray, p: np.ndarray, k: int = 3) -> float:
     return np.nan if den == 0 else 1.0 - (w * o).sum() / den
 
 
+def gwet_ac1(a: np.ndarray, b: np.ndarray) -> float:
+    """Gwet's AC1 for two raters on a binary call (Gwet 2008).
+
+    Pa = observed agreement; pi = mean of the two raters' positive rates;
+    Pe = 2 pi (1 - pi); AC1 = (Pa - Pe) / (1 - Pe). Unlike Cohen's kappa it stays
+    stable when one category is rare.
+    """
+    a, b = np.asarray(a, bool), np.asarray(b, bool)
+    if len(a) == 0:
+        return np.nan
+    pa = float((a == b).mean())
+    pi = (a.mean() + b.mean()) / 2
+    pe = 2 * pi * (1 - pi)
+    return np.nan if pe == 1 else (pa - pe) / (1 - pe)
+
+
 def auc(pos: np.ndarray, score: np.ndarray) -> float:
     """ROC AUC via the rank-sum formula, ties averaged (matches sklearn)."""
     pos = np.asarray(pos, dtype=bool)

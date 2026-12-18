@@ -7,13 +7,23 @@ Public data only (RSNA LumbarDISC). No PAHS data was used. Every run was on free
 **Summary.**
 - **Main result.** The test set was used once, with choices the PI froze and signed on 17 Dec 2026 before any Stage 2 result on test was seen.
   - On the coordinate arm (primary), macro QWK is **0.569** (95% CI 0.524 to 0.598), against **0.326** for LumbarNet-25.
-  - The L4–L5 canal false-positive rate falls from **0.394 to 0.109**.
   - So **H1 and H2 are both supported**. The nnU-Net arm supports both too (QWK 0.514).
+- **The Severe trade-off at L4–L5 canal** (coordinate arm against LumbarNet-25, 42 Severe cases). These two numbers belong together:
+
+  | | LumbarNet-25 | Coordinate arm |
+  |---|---|---|
+  | False-positive rate (H2) | 0.394 | **0.109** (−0.285, CI −0.343 to −0.228) |
+  | Severe sensitivity | 0.905 | **0.762** (−0.143, CI −0.277 to −0.017) |
+
+  - At the highest-probability grade the model cries wolf far less, but it also misses about one Severe case in four.
+  - With the Severe thresholds frozen from validation, sensitivity returns to 0.881, the same as LumbarNet-25's at its own threshold, and the false-positive rate is 0.173 against 0.354.
+  - **For screening, use the threshold setting.**
 - **Limitations.**
-  - At the highest-probability grade, both arms catch fewer Severe cases than LumbarNet-25.
+  - At the highest-probability grade, both arms catch fewer Severe cases than LumbarNet-25 (above, and pooled over all outputs).
   - The nnU-Net arm is 0.056 QWK below the coordinate arm, above the 0.05 limit, so this is a headline limitation and there is no deployment recommendation.
   - The boundary-level rule was met on validation and again on test. nnU-Net was kept as a recorded protocol deviation.
-  - Raw probabilities are overconfident. Temperature scaling, fixed before test, corrects most of it.
+  - Raw probabilities are overconfident. Temperature scaling, fixed before test, corrects most of it. With LumbarNet-25 scaled the same way, both arms still have the lower log loss.
+- **Other papers' units.** Pooled QWK over all labels is 0.655 for the coordinate arm (canal 0.753). Gwet's AC1 for Moderate-or-worse is 0.748 (canal 0.895). LumbarNet-25 scores 0.432 and 0.490. Our headline 0.569 is a mean of 25 per-output QWKs, which is a harder measure than these.
 
 ## Tasks 1–3: data loader, model and training loop
 
@@ -110,7 +120,7 @@ Both arms are trained to fit the grade, and at the highest-probability grade the
   - At L4–L5 canal, sensitivity is 0.881 / 0.944 / 0.881, and the false-positive rate 0.173 / 0.194 / 0.354.
   - The price is the grade: macro QWK at the thresholds falls to 0.420 / 0.401 / 0.229.
 
-  **For screening, use the threshold setting. For grading agreement, use the highest-probability grade.**
+  **For screening, use the threshold setting. For grading agreement, use the highest-probability grade.** (Also in the summary.)
 
 ### By level and by condition (macro QWK)
 
@@ -145,16 +155,65 @@ There is no test result without the level-shift studies, because the review cove
 
 ### Calibration (protocol objective 10)
 
-| RSNA weighted log loss / log loss / Brier | Raw | Temperature-scaled |
-|---|---|---|
-| LumbarNet-25 | 0.708 / 0.763 / 0.448 | – |
-| Coordinate arm | 1.179 / 1.011 / 0.352 | **0.534** / 0.481 / 0.283 |
-| nnU-Net arm | 0.967 / 0.842 / 0.366 | 0.559 / 0.521 / 0.310 |
+**Fairness of the comparison.** Our temperatures were frozen before test. LumbarNet-25 had none, so on 18 Dec 2026, after the test results had been read, one temperature was fitted for it the same way, on its validation predictions only. It is recorded in `data/calibration/lumbarnet25_temperature.json`, with the hash of the validation file. The two halves of validation agree: 0.81 and 0.83.
 
-- **Raw:** our probabilities are worse than LumbarNet-25's on log loss, being overconfident (early stopping on QWK), but better on Brier.
-- **Scaled:** with the frozen temperatures, both arms are well below LumbarNet-25.
+LumbarNet-25's T is 0.82. Below 1 means it is slightly *under*confident, so scaling barely changes it.
+
+The table compares raw with raw and scaled with scaled (95% CI). Lower is better.
+
+| RSNA weighted log loss | Raw | Temperature-scaled |
+|---|---|---|
+| LumbarNet-25 | 0.708 (0.680–0.734) | 0.700 (0.669–0.730) |
+| Coordinate arm | 1.179 (1.065–1.299) | **0.534** (0.497–0.573) |
+| nnU-Net arm | 0.967 (0.883–1.058) | 0.559 (0.523–0.598) |
+| Coordinate − LumbarNet-25 | **+0.471** (+0.368 to +0.580), worse | **−0.166** (−0.197 to −0.136), better |
+| nnU-Net − LumbarNet-25 | +0.259 (+0.187 to +0.337), worse | −0.140 (−0.169 to −0.110), better |
+
+| Unweighted log loss / Brier | Raw | Temperature-scaled |
+|---|---|---|
+| LumbarNet-25 | 0.763 / 0.448 | 0.761 / 0.446 |
+| Coordinate arm | 1.011 / 0.352 | 0.481 / 0.283 |
+| nnU-Net arm | 0.842 / 0.366 | 0.521 / 0.310 |
+
+- **Raw against raw:** our probabilities are worse than LumbarNet-25's on log loss, being overconfident (early stopping on QWK), but better on Brier.
+- **Scaled against scaled:** both arms are clearly better than LumbarNet-25 on every measure. The CIs for the differences exclude zero.
 - **Exploratory 3-seed average,** temperature-scaled: RSNA log loss 0.493 (coordinate) and 0.516 (nnU-Net).
 - **Leaderboard:** the RSNA leaderboard (about 0.39 private, top three) was on different, hidden test data with stricter labels, so it is not comparable.
+
+### In other papers' units
+
+Added 18 Dec 2026 by rescoring the saved test predictions; no choice depends on it (`scripts/post_test_extras.py`).
+
+**Why.** Our headline is the mean of 25 per-output QWKs, many of them at levels and sides with few abnormal cases. Papers more often pool all levels of a condition into one QWK, or report a binary agreement for Moderate-or-worse. A per-output macro QWK of 0.57 is not comparable with a pooled kappa of 0.72 or a binary kappa above 0.9.
+
+**Measures.**
+- **Pooled QWK:** one QWK over every label of the condition, all levels together.
+- **Gwet's AC1:** binary Moderate-or-worse against Normal/Mild, at the highest-probability grade. Unlike Cohen's κ, it stays stable when one category is rare.
+
+The values below are seed means with 95% CIs from 2,000 patient-level resamples.
+
+| Pooled QWK | LumbarNet-25 | T2-only | Coordinate arm | nnU-Net arm |
+|---|---|---|---|---|
+| All 25 outputs | 0.432 (0.402–0.461) | 0.466 | **0.655** (0.631–0.677) | 0.608 (0.584–0.631) |
+| Canal | 0.448 (0.384–0.504) | 0.514 | **0.753** (0.714–0.787) | 0.735 (0.694–0.772) |
+| Foramen, both sides | 0.353 (0.314–0.392) | 0.377 | **0.611** (0.576–0.643) | 0.544 (0.507–0.580) |
+| Subarticular, both sides | 0.453 (0.414–0.492) | 0.483 | **0.636** (0.606–0.665) | 0.593 (0.561–0.623) |
+
+| Gwet's AC1, Moderate or worse | LumbarNet-25 | T2-only | Coordinate arm | nnU-Net arm |
+|---|---|---|---|---|
+| All 25 outputs | 0.490 (0.446–0.533) | 0.544 | **0.748** (0.724–0.771) | 0.702 (0.675–0.729) |
+| Canal | 0.756 (0.710–0.796) | 0.807 | **0.895** (0.875–0.914) | 0.888 (0.867–0.909) |
+| Foramen, both sides | 0.416 (0.369–0.463) | 0.475 | **0.747** (0.718–0.775) | 0.677 (0.642–0.710) |
+| Subarticular, both sides | 0.419 (0.371–0.469) | 0.463 | **0.659** (0.625–0.690) | 0.615 (0.578–0.649) |
+
+Coordinate arm against LumbarNet-25, paired:
+- pooled QWK +0.223 (+0.197 to +0.250);
+- Gwet's AC1 +0.258 (+0.228 to +0.291);
+- against T2-only, +0.189 and +0.204, with every CI excluding zero.
+
+The left and right values, and percent agreement, are in `outputs/phase2_task6/post_test/extras_ci.csv`.
+
+**Caution.** This puts our numbers in the same units, not on the same footing. Other studies used other data, readers, grade definitions and level counts. Many score against a consensus or expert reference, where RSNA has a single annotation per label.
 
 ### LumbarNet-25 ablations (highest-probability grade only)
 
@@ -174,10 +233,11 @@ The gain does not come from LumbarNet-25's weaker channel use.
 
 ## Limits to state in the paper
 
-1. **Severe sensitivity at the highest-probability grade** is lower than LumbarNet-25's, overall (borderline for the coordinate arm) and at L4–L5 canal. The frozen thresholds restore it, at a cost in QWK.
+1. **Severe sensitivity at the highest-probability grade** is lower than LumbarNet-25's, overall (borderline for the coordinate arm) and at L4–L5 canal (0.762 against 0.905). This is the other side of the lower false-positive rate. The frozen thresholds restore it (0.881), at a cost in QWK.
+
 2. **The nnU-Net gap** (−0.056) is a headline limitation, with no deployment recommendation. PAHS will use nnU-Net, so the PAHS numbers will carry this gap.
 3. **Protocol deviation 1:** the boundary rule was triggered and not followed. The level definition was set after the validation per-level results were seen.
-4. **Raw probabilities are overconfident.** The temperatures were fitted on validation, which also chose the epoch and the thresholds.
+4. **Raw probabilities are overconfident.** The temperatures were fitted on validation, which also chose the epoch and the thresholds. LumbarNet-25's temperature was fitted after the test results had been read, on validation only.
 5. **Seven of the 25 outputs have fewer than 5 Severe cases in validation**, so their thresholds are unstable or missing. The restricted analysis (outputs with ≥ 5 Severe in test) gives the same conclusion.
 6. **LumbarNet-25's test results were known beforehand** (Phase 1 reproduced them). The baseline is one published model, not three seeds.
 7. **One public dataset with a single annotation per label.** RSNA labels have known level errors (23 of the 73 reviewed studies).
@@ -186,7 +246,7 @@ The gain does not come from LumbarNet-25's weaker channel use.
 
 - The ViT branch and ensembles, and the "cropping vs localization" analysis (protocol 6.2).
 - Any further use of the RSNA test set. It may not inform any choice from now on.
-- **For the PI:** whether the IRC must be told of deviation 1.
+- **IRC:** deviation 1 is reported to the IRC in the protocol 1372 resubmission, before any PAHS data is used (decided 18 Dec 2026; wording in `protocol_deviations.md`).
 
 ## Where things are
 
@@ -199,3 +259,4 @@ The gain does not come from LumbarNet-25's weaker channel use.
 | 5 nnU-Net | `kaggle-phase2-task5-nnunet` v1, `kaggle-phase2-task5-compare` v1 | `compare_localizer.py` | `outputs/phase2_task5/` |
 | Calibration | `kaggle-phase2-calibration` v1 | `calibration.py`, `calibrate_stage2.py` | `outputs/phase2_calibration_kaggle/` |
 | 6 Test | `kaggle-phase2-task6-rehearsal` v1, `kaggle-phase2-task6-baseline-val` v1, `kaggle-phase2-task6-test` v1 | `final_eval.py`, `predict_stage2.py`, `freeze_final.py`, `eval_final.py` | `outputs/phase2_task6/test/` (Kaggle), `test_local/` (with ablations) |
+| After test (18 Dec) | – (local; reads the saved predictions only) | `post_test_extras.py` | `outputs/phase2_task6/post_test/`; `data/calibration/lumbarnet25_temperature.json` |

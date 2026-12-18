@@ -99,3 +99,15 @@ def test_threshold_tuning_hits_target_on_val():
         g = v[v.condition_level == col]
         sev = g.true_label == 2
         assert (g.loc[sev, "pred_threshold"] == 2).mean() >= 0.9
+
+
+def test_gwet_ac1_by_hand():
+    from pahs_lumbarai.metrics import gwet_ac1
+    # 10 cases: truth 4 positive, rater 3 positive; they agree on 2 positives and 5 negatives
+    t = np.array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0], bool)
+    r = np.array([1, 1, 0, 0, 1, 0, 0, 0, 0, 0], bool)
+    pa = 7 / 10                       # agree: 2 positive + 5 negative
+    pi = (0.4 + 0.3) / 2
+    pe = 2 * pi * (1 - pi)
+    assert np.isclose(gwet_ac1(t, r), (pa - pe) / (1 - pe))
+    assert np.isclose(gwet_ac1(t, t), 1.0)
