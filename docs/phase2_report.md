@@ -21,7 +21,7 @@ Public data only (RSNA LumbarDISC). No PAHS data was used. Every run was on free
 - **Limitations.**
   - At the highest-probability grade, both arms catch fewer Severe cases than LumbarNet-25 (above, and pooled over all outputs).
   - The nnU-Net arm is 0.056 QWK below the coordinate arm, above the 0.05 limit, so this is a headline limitation and there is no deployment recommendation.
-  - The boundary-level rule was met on validation and again on test. nnU-Net was kept as a recorded protocol deviation.
+  - The boundary-level rule was met on validation and again on test. nnU-Net was kept as a recorded protocol deviation: the coordinate arm, with no segmentation step, drops almost as much at the same levels (test: 0.090 against nnU-Net's 0.106, extra drop 0.017, CI −0.033 to 0.060).
   - Raw probabilities are overconfident. Temperature scaling, fixed before test, corrects most of it. With LumbarNet-25 scaled the same way, both arms still have the lower log loss.
 - **Other papers' units.** Pooled QWK over all labels is 0.655 for the coordinate arm (canal 0.753). Gwet's AC1 for Moderate-or-worse is 0.748 (canal 0.895). LumbarNet-25 scores 0.432 and 0.490. Our headline 0.569 is a mean of 25 per-output QWKs, which is a harder measure than these.
 
@@ -244,7 +244,7 @@ The gain does not come from LumbarNet-25's weaker channel use.
 4. **Raw probabilities are overconfident.** The temperatures were fitted on validation, which also chose the epoch and the thresholds. LumbarNet-25's temperature was fitted after the test results had been read, on validation only.
 5. **Seven of the 25 outputs have fewer than 5 Severe cases in validation**, so their thresholds are unstable or missing. The restricted analysis (outputs with ≥ 5 Severe in test) gives the same conclusion.
 6. **LumbarNet-25's test results were known beforehand** (Phase 1 reproduced them). The baseline is one published model, not three seeds.
-7. **One public dataset with a single annotation per label.** RSNA labels have known level errors (23 of the 73 reviewed studies).
+7. **One public dataset with a single annotation per label.** RSNA labels have known level errors: 23 of the 73 reviewed studies. Those 73 were selected because their levels looked shifted, so 23 / 73 is not an error rate for the dataset.
 
 ## Deferred (as planned)
 
