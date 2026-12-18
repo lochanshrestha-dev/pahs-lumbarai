@@ -27,3 +27,5 @@ The Dice condition was not met: boundary surface Dice on held-out SPIDER was 0.8
 **Timing.** Decided on validation results, before any Stage 2 result on the test set.
 
 **Reporting.** The paper states that the rule was triggered, that it was not followed, and why. The same numbers are reported on test in Task 6.
+
+**On test (17 Dec 2026, reported as promised; the decision is unchanged).** Drop at L1–L2 and L5–S1: nnU-Net 0.106 (CI 0.042 to 0.182), coordinate crops 0.090 (0.031 to 0.173), difference 0.017 (−0.033 to 0.060). L5–S1 alone: 0.140 (0.074 to 0.219), 0.108 (0.037 to 0.206), difference 0.033 (−0.036 to 0.094). The rule is met again, and again mostly without segmentation being involved.
