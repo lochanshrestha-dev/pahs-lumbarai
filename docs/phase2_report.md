@@ -1,6 +1,6 @@
 # PAHS-LumbarAI Phase 2 report: Stage 2 grading on LumbarDISC
 
-**Draft for the PI, 18 December 2026.**
+**Signed off by the PI, 18 December 2026.**
 
 Public data only (RSNA LumbarDISC). No PAHS data was used. Every run was on free Kaggle GPUs (2× T4) or CPUs and wrote `run_info.json` with its config, seed, commit and split-manifest hash. The plan is in `phase2_plan.md` and the deviations are in `protocol_deviations.md`.
 
