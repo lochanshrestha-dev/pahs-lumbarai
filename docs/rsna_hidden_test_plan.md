@@ -1,7 +1,7 @@
 # Plan: the frozen pipeline on the RSNA hidden test set
 
-**Status: DRAFT, 18 December 2026. Not signed. No data requested yet.**
-This plan is written and committed before any access request, so every choice below is fixed before a single hidden-test image or label has been seen. Once the PI signs, nothing here changes; any later change is a new, dated amendment that says why.
+**Status: DRAFT, 18 December 2026. Not signed. Access granted; nothing downloaded or read.**
+Timing, as it happened: the MIRA download link is dated 18 Dec 2026 02:42 UTC; this plan was first committed at 02:44 UTC (7ffc75c), so the access request came before the plan, not after. Nothing from the release had been seen when it was written. Before the PI signs, only the zip's table of contents (file names and sizes) may be read, to run the checklist under Data; no image or label file is opened or extracted until the plan is signed. So every choice below is still fixed before any hidden-test data is seen. The link is a credential (valid to 25 Dec 2026): it never goes into the repo or into notebook code, only into a Kaggle secret. Once the PI signs, nothing here changes; any later change is a new, dated amendment that says why.
 
 ## Why
 
@@ -43,16 +43,19 @@ Everything comes from the signed Phase 2 freeze. Nothing is retrained, retuned o
 
 **Primary:** RSNA weighted log loss on the **444 private studies**, computed with the **official Kaggle metric code**. That means sample weights 1 / 2 / 4 and the any-severe-spinal term. The number reported is the mean of the three seeds, each with its frozen temperature.
 - Before scoring, our `metrics.rsna_weighted_log_loss` is checked against the official code on our own validation predictions. If they differ, the official code is the one used.
-- **Comparison:** the exact private-leaderboard scores of the top teams, copied from the Kaggle leaderboard into this file **before any data is requested**:
+- **Comparison:** the exact private-leaderboard scores of the top teams, copied from the Kaggle leaderboard into this file **before any hidden-test data is read** (taken 18 Dec 2026 with the Kaggle CLI, 1.7.4.5). Lower is better. Snapshots in `data/leaderboard/`: `private_top20_cli_2026-12-18.csv` (the CLI shows only the top 20 of the private leaderboard; SHA-256 `c502a3d4…`) and `public_full_2026-12-18.csv` (all 1,875 teams, public leaderboard; SHA-256 `eae024a6…`):
 
   | Place | Team | Private score |
   |---|---|---|
-  | 1 | Avengers | *(fill in)* |
-  | 2 | IanPan-Kevin-Yuji-Bartley | *(fill in)* |
-  | 3 | SonySpine | *(fill in)* |
-  | … | … | … |
+  | 1 | Avengers | 0.388936 |
+  | 2 | IanPan-Kevin-Yuji-Bartley | 0.389591 |
+  | 3 | SonySpine | 0.391374 |
+  | 4 | SPINE CHART | 0.398424 |
+  | 5 | Two people | 0.399791 |
+  | 10 | Preferred Spine | 0.406792 |
+  | 20 | Enzo Walter | 0.438309 |
 
-  We report the place our score would have taken on the final private leaderboard.
+  We report the place our score would have taken on the final private leaderboard. If it falls below 20th, the place needs the full private leaderboard, which the CLI does not give: it is saved from the competition page (Leaderboard → Private) into the same folder, with its SHA-256 recorded here, **before** the hidden-test labels are read. If it can't be saved, we report "below 20th (0.438309)" and no place. The 272 public studies are placed on the full public leaderboard above in the same way.
 
 **Secondary, all reported:**
 - The 272 public studies, the same way.
@@ -62,6 +65,10 @@ Everything comes from the signed Phase 2 freeze. Nothing is retrained, retuned o
 - **Exploratory:** the 3-seed probability average, temperature-scaled.
 
 **Studies the pipeline can't process** (no sagittal series, no disc found, any error) still need a prediction, because the metric scores every label. They get the training-set class frequencies per condition, fixed now. Every such study is listed, and the score is also given without them.
+
+## Later models
+
+This plan covers the Phase 2 frozen nnU-Net arm only. Any later model (ViT branch, ensembles, anything trained after 18 Dec 2026) goes on the hidden test set only through a separate, dated amendment, signed by the PI before that model is run on it. The amendment fixes the model, its checkpoints and its calibration on validation first, and the result is reported as a second look at the hidden test set, beside this one.
 
 ## What will not happen
 

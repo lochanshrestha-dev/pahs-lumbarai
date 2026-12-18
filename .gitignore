@@ -11,3 +11,4 @@ data/*
 .DS_Store
 !data/calibration/
 !data/final_eval/
+!data/leaderboard/
