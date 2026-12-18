@@ -13,6 +13,12 @@ With --test (end of Phase 1, after the PI's QC sign-off, 14 Dec 2026): the test
 studies' sagittal series, same model and settings, into out_dir/seg_lumbardisc_test/.
 Only series headers and pixels are read; no labels or coordinates.
 
+With --hidden DIR (RSNA hidden test via Kaggle late submission, hidden-test plan
+Amendment 1): the studies under DIR/test_images (series from
+DIR/test_series_descriptions.csv), same model and settings, into
+out_dir/seg_lumbardisc_hidden/. The model files are checked against the frozen
+hashes (nnunet.model_sha256) first; no split manifest, no labels.
+
 Resumes across Kaggle sessions: segmentations already in out_dir, or in an
 earlier session's output attached as an input, are kept and skipped. The run
 stops starting new chunks after seg.hours and exits 0; run the notebook again
@@ -37,7 +43,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pandas as pd  # noqa: E402
 
-from pahs_lumbarai import paths, seg_crops  # noqa: E402
+from pahs_lumbarai import hidden, paths, seg_crops  # noqa: E402
 from pahs_lumbarai.config import load_config, log_run  # noqa: E402
 from pahs_lumbarai.dicom_io import SEQUENCES, load_descriptions  # noqa: E402
 from pahs_lumbarai.nnunet import run  # noqa: E402
@@ -73,28 +79,37 @@ def main():
     ap.add_argument("--device", default="cuda", help="cpu only for a local dry run")
     ap.add_argument("--test", action="store_true",
                     help="segment the test studies (end of Phase 1 only)")
+    ap.add_argument("--hidden", default=None, metavar="DIR",
+                    help="segment the studies in DIR/test_images (hidden-test submission)")
     args = ap.parse_args()
-    if args.test and args.limit:
-        sys.exit("--test runs on the whole test partition, without --limit")
+    if (args.test or args.hidden) and args.limit:
+        sys.exit("--test / --hidden run on every study, without --limit")
+    if args.test and args.hidden:
+        sys.exit("--test and --hidden are exclusive")
     cfg = load_config(args.config)
     nc, sc = cfg["nnunet"], cfg["seg"]
-    out_name = "seg_lumbardisc_test" if args.test else "seg_lumbardisc"
-    parts = ("test",) if args.test else PARTITIONS
+    out_name = "seg_lumbardisc" + ("_test" if args.test else hidden.HIDDEN_SUFFIX if args.hidden else "")
+    parts = ("test",) if args.test else ("hidden",) if args.hidden else PARTITIONS
     out = Path(cfg["paths"]["out_dir"]) / out_name
     seg_dir = out / "seg"
     seg_dir.mkdir(parents=True, exist_ok=True)
     inputs = Path(nc.get("inputs_dir", "/kaggle/input"))
 
-    root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
-    if root is None:
-        sys.exit("LumbarDISC not found")
     manifest_path = ROOT / cfg["split"]["manifest"]
-    split = load_manifest(manifest_path)
-    ids = {p: studies(split, p, allow_test=args.test) for p in parts}
+    if args.hidden:
+        images_root, desc_csv, hid = hidden.hidden_source(args.hidden)
+        ids = {"hidden": hid}
+    else:
+        root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
+        if root is None:
+            sys.exit("LumbarDISC not found")
+        images_root, desc_csv = root / "train_images", root / "train_series_descriptions.csv"
+        split = load_manifest(manifest_path)
+        ids = {p: studies(split, p, allow_test=args.test) for p in parts}
     if args.limit:
         ids = {p: v[:args.limit] for p, v in ids.items()}
     keep = {s for v in ids.values() for s in v}
-    desc = load_descriptions(root / "train_series_descriptions.csv")
+    desc = load_descriptions(desc_csv)
     sag = desc[desc.study_id.isin(keep) & desc.series_description.isin(SAGITTAL)].copy()
     sag["sequence"] = sag.series_description.map(SAGITTAL)
     sag["case"] = [seg_crops.case_name(a, b) for a, b in zip(sag.study_id, sag.series_id)]
@@ -136,6 +151,11 @@ def main():
     if mdir is None or any(run.fold_state(mdir / f"fold_{f}") != "final" for f in folds):
         sys.exit("Task 5 model not found: attach the kaggle-phase1-task5-train output")
     print(f"Model: {mdir} folds {folds}")
+    if args.hidden:
+        bad = hidden.check_model_hashes(mdir, nc["model_sha256"])
+        if bad:
+            sys.exit("HIDDEN SEGMENTATION STOPPED: nnU-Net model is not the frozen one: " + "; ".join(bad))
+        print("Model files equal to the frozen hashes")
 
     hours = float(sc.get("hours", 10.5))
     chunk = int(sc.get("chunk", 60))
@@ -157,7 +177,7 @@ def main():
                 print(f"Time budget of {hours} h reached; stopping before chunk {i // chunk + 1}")
                 break
             part = jobs_all[i:i + chunk]
-            jobs = [(str(root / "train_images"), int(r.study_id), int(r.series_id), r.sequence,
+            jobs = [(str(images_root), int(r.study_id), int(r.series_id), r.sequence,
                      str(tmp / f"{r.case}_0000.nii.gz")) for r in part]
             with Pool(workers) as pool:
                 conv = pool.map(convert, jobs)

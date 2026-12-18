@@ -28,6 +28,10 @@ offsets.csv, SHA-256 checked against seg.offsets_sha256 and copied alongside).
 Test coordinates and labels are never read: no distances, no agreement, no
 sheets. Every output of every test study gets a crop or a typed failure.
 
+With --hidden DIR (hidden-test submission, plan Amendment 1): the same test code on
+the studies in DIR/test_images (series from DIR/test_series_descriptions.csv), from
+seg_lumbardisc_hidden, into out_dir/seg_crops_m<margin>_hidden/. No manifest, no labels.
+
 Failure types, per coordinate: no sagittal series segmented; no disc found at
 the level; level shift (the coordinate is nearer the nnU-Net centre of another
 level); distance over seg.far_mm (15 mm).
@@ -256,11 +260,15 @@ def main():
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--test", action="store_true",
                     help="test crops with the frozen offsets (end of Phase 1 only)")
+    ap.add_argument("--hidden", default=None, metavar="DIR",
+                    help="crops for the studies in DIR/test_images (hidden-test submission)")
     args = ap.parse_args()
     cfg = load_config(args.config)
-    if args.test:
+    if args.test or args.hidden:
         if args.limit:
-            sys.exit("--test runs on the whole test partition, without --limit")
+            sys.exit("--test / --hidden run on every study, without --limit")
+        if args.test and args.hidden:
+            sys.exit("--test and --hidden are exclusive")
         return main_test(args, cfg)
     cc, sc, nc = cfg["crops"], cfg["seg"], cfg["nnunet"]
     margin = float(cc["chosen_margin_mm"])
@@ -518,23 +526,33 @@ def find_run(cfg, name: str, marker: str) -> Path:
 
 
 def main_test(args, cfg):
-    """Test crops: same centroids, centre rule and crop code as train/val, frozen offsets."""
+    """Test crops: same centroids, centre rule and crop code as train/val, frozen offsets.
+    With args.hidden, the studies of a competition-layout folder instead of the test partition."""
     import hashlib
     import shutil
+
+    from pahs_lumbarai import hidden as H
+    hid = getattr(args, "hidden", None)
+    tag = "hidden" if hid else "test"
+    sfx = H.HIDDEN_SUFFIX if hid else "_test"
     cc, sc = cfg["crops"], cfg["seg"]
     margin = float(cc["chosen_margin_mm"])
     out_px, neighbours = int(cc["out_px"]), int(cc["neighbours"])
     workers = args.workers or int(cc.get("workers", 4))
-    root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
-    if root is None:
-        sys.exit("LumbarDISC not found")
-    images_root = root / "train_images"
     manifest_path = ROOT / cfg["split"]["manifest"]
-    keep = set(studies(load_manifest(manifest_path), "test", allow_test=True))
+    if hid:
+        images_root, desc_csv, hid_ids = H.hidden_source(hid)
+        keep = set(hid_ids)
+    else:
+        root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
+        if root is None:
+            sys.exit("LumbarDISC not found")
+        images_root, desc_csv = root / "train_images", root / "train_series_descriptions.csv"
+        keep = set(studies(load_manifest(manifest_path), "test", allow_test=True))
 
-    out = Path(cfg["paths"]["out_dir"]) / f"seg_crops_m{int(margin)}_test"
+    out = Path(cfg["paths"]["out_dir"]) / f"seg_crops_m{int(margin)}{sfx}"
     out.mkdir(parents=True, exist_ok=True)
-    seg_root = find_run(cfg, "seg_lumbardisc_test", "seg")
+    seg_root = find_run(cfg, f"seg_lumbardisc{sfx}", "seg")
     t6 = find_run(cfg, f"seg_crops_m{int(margin)}", "offsets.csv")
     raw = (t6 / "offsets.csv").read_bytes()
     off_sha = hashlib.sha256(raw).hexdigest()
@@ -543,12 +561,12 @@ def main_test(args, cfg):
     off = {r.output: np.array([r.off_lr, r.off_ap, r.off_si]) for r in offsets.itertuples()}
     print(f"Segmentations: {seg_root}\nFrozen offsets: {t6 / 'offsets.csv'} ({off_sha[:12]}...)")
     if off_sha != sc.get("offsets_sha256"):
-        sys.exit(f"TEST CROPS FAILED: {t6 / 'offsets.csv'} is not the frozen train offsets file "
+        sys.exit(f"{tag.upper()} CROPS FAILED: {t6 / 'offsets.csv'} is not the frozen train offsets file "
                  f"(SHA-256 {off_sha[:12]}..., expected {str(sc.get('offsets_sha256'))[:12]}...)")
     if (seg_root / "series_info.csv").is_file():
         shutil.copyfile(seg_root / "series_info.csv", out / "series_info.csv")
 
-    desc = load_descriptions(root / "train_series_descriptions.csv")
+    desc = load_descriptions(desc_csv)
     desc = desc[desc.study_id.isin(keep)].copy()
     desc["sequence"] = desc.series_description.map(DESC_TO_SEQ)
     sag = desc[desc.sequence.isin(["sag_t1", "sag_t2"])].copy()
@@ -559,7 +577,7 @@ def main_test(args, cfg):
 
     jobs = [(seg_files[c], int(st), int(se), sq) for c, st, se, sq in
             zip(sag.case, sag.study_id, sag.series_id, sag.sequence) if c in seg_files]
-    print(f"Centroids of {len(jobs)} segmented test series ...")
+    print(f"Centroids of {len(jobs)} segmented {tag} series ...")
     cent = pd.DataFrame([r for rows in _pool_map(centroid_job, jobs, workers) for r in rows])
     cent.to_csv(out / "centroids.csv", index=False)
     chosen = pick_series(cent[cent.status == "ok"])
@@ -591,22 +609,22 @@ def main_test(args, cfg):
                for seq in ("sag_t1", "sag_t2", "ax_t2") if seq in need}
         jobs.append((str(images_root), s, items, sbs, margin, out_px, neighbours, str(crop_dir)))
     n_out = sum(len(v) for v in by_study.values())
-    print(f"Cropping {n_out} outputs in {len(jobs)} test studies ...")
+    print(f"Cropping {n_out} outputs in {len(jobs)} {tag} studies ...")
     man = pd.DataFrame([r for rows in _pool_map(crop_study_job, jobs, workers) for r in rows])
     for c in [*MANIFEST_COLS, *EXTRA_COLS]:
         if c not in man.columns:
             man[c] = None
-    man["partition"] = "test"
+    man["partition"] = tag
     man = man[[*MANIFEST_COLS, *EXTRA_COLS, "partition"]].sort_values(["study_id", "output"])
     man.to_csv(out / "crop_manifest.csv", index=False)
 
     checks = []
     touched = set(man.study_id.astype(int)) | (set(cent.study_id.astype(int)) if len(cent) else set())
-    checks.append(("Only test studies touched", touched <= keep, f"{len(touched - keep)} outside"))
+    checks.append((f"Only {tag} studies touched", touched <= keep, f"{len(touched - keep)} outside"))
     errs = set(info[info.status.astype(str).str.startswith("error")].case) if len(info) else set()
     segd = set(seg_files) & set(sag.case)
     missing = set(sag.case) - segd - errs
-    checks.append(("Every test sagittal series segmented or listed with its error", not missing,
+    checks.append((f"Every {tag} sagittal series segmented or listed with its error", not missing,
                    f"{len(segd)} segmented, {len(errs & set(sag.case))} errors, "
                    f"{len(missing)} missing of {len(sag)}"))
     want = sc.get("offsets_sha256")
@@ -615,7 +633,7 @@ def main_test(args, cfg):
                    f"expected {str(want)[:12]}..."))
     typed = man.status.isin([S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_TARGET, S.F_NO_OFFSET,
                              "centre outside image"])
-    checks.append(("Every test study x output has an nnU-Net crop or a typed failure",
+    checks.append((f"Every {tag} study x output has an nnU-Net crop or a typed failure",
                    len(man) == n_out == 25 * len(keep) and bool(((man.status == "ok") | typed).all()),
                    f"{int((man.status == 'ok').sum())} crops, {int(typed.sum())} typed failures, "
                    f"{len(man)} rows of {25 * len(keep)}"))
@@ -623,15 +641,15 @@ def main_test(args, cfg):
     checks.append(("Crop pixels written for every crop", bool(okm.crop_file.notna().all()),
                    f"{int(okm.crop_file.notna().sum())} / {len(okm)}"))
     print("\nCrop status:\n" + man.status.value_counts().to_string())
-    print("\n" + "=" * 70 + "\nTEST CROPS (TASK 6 CODE) CHECKS\n" + "=" * 70)
+    print("\n" + "=" * 70 + f"\n{tag.upper()} CROPS (TASK 6 CODE) CHECKS\n" + "=" * 70)
     for name, ok, detail in checks:
         print(f"  [{'PASS' if ok else 'MISMATCH'}] {name}  ({detail})")
     passed = all(ok for _, ok, _ in checks)
     log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
-            extra={"test": True, "margin_mm": margin, "seg_root": str(seg_root),
+            extra={"test": not hid, "hidden": hid, "margin_mm": margin, "seg_root": str(seg_root),
                    "offsets_from": str(t6 / "offsets.csv"), "offsets_sha256": off_sha,
                    "checks": [dict(name=n, passed=bool(o), detail=dd) for n, o, dd in checks]})
-    print(f"\nTEST CROPS {'PASSED' if passed else 'FAILED'}")
+    print(f"\n{tag.upper()} CROPS {'PASSED' if passed else 'FAILED'}")
     sys.exit(0 if passed else 1)
 
 

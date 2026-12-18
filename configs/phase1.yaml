@@ -54,6 +54,12 @@ nnunet:
   inputs_dir: /kaggle/input        # where the prep output and earlier sessions are attached
   compile: false                   # torch.compile off: a failed compile would waste a session
   num_processes: 4
+  # Frozen model files (kaggle-hidden-test-hashes v1, 18 Dec 2026, on the task5-train output
+  # used by Task 6 and the test crops); checked by segment_lumbardisc.py --hidden.
+  model_sha256:
+    fold_0/checkpoint_final.pth: 80691b363c740a3c6108be7f8f9a69b2afbcd2346fc0eedcd49122eee118d88d
+    plans.json: 2892eb381614515f917463860f7e57e8baa31e548aeea10a191c7a43858a45e0
+    dataset.json: 6d6c22498e6cb390b6eb4c22085572a1a2e044e70db57f62e7b24bec0fc0b10d
   # Kaggle stops a session at 12 h. Training pauses (checkpoint_latest) when the
   # next epoch would end after this many hours from the start of the script,
   # leaving time for nnU-Net's fold validation and the held-out evaluation.

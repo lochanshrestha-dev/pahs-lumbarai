@@ -1,0 +1,33 @@
+{
+  "what": "Fallback for hidden-test study x outputs the pipeline gives no prediction for (hidden-test plan, fixed 18 Dec 2026 before any submission): class frequencies [normal_mild, moderate, severe] per condition, annotated labels of the train partition only.",
+  "train_studies": 1383,
+  "train_csv_sha256": "f0c9e06486bcddcd83b1ee1d95ab9db8e028d7c3c9fcbada950f0b8e4d828528",
+  "split_sha256": "496d2adc85962912bb35af48008c303215cdef963db28278733ecc37ebed9645",
+  "priors": {
+    "spinal_canal_stenosis": [
+      0.880897,
+      0.071056,
+      0.048046
+    ],
+    "left_neural_foraminal_narrowing": [
+      0.776573,
+      0.182502,
+      0.040926
+    ],
+    "right_neural_foraminal_narrowing": [
+      0.788397,
+      0.173749,
+      0.037854
+    ],
+    "left_subarticular_stenosis": [
+      0.71676,
+      0.191738,
+      0.091501
+    ],
+    "right_subarticular_stenosis": [
+      0.720036,
+      0.183486,
+      0.096478
+    ]
+  }
+}

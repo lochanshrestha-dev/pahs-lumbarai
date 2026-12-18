@@ -14,6 +14,12 @@ into out_dir/level_stacks_m<margin>_test/, from the Task 6 test run
 manifest). Test coordinates are used only to cut the reference-pathway stacks;
 no summaries, no sheets.
 
+With --hidden DIR (hidden-test submission, plan Amendment 1): the same code on the
+studies in DIR/test_images (series from DIR/test_series_descriptions.csv), from the
+Task 6 hidden run (seg_crops_m<margin>_hidden), into out_dir/level_stacks_m<margin>_hidden/.
+There are no coordinates, so every reference-pathway stack is a typed failure and only
+the nnU-Net pathway is used. No manifest, no labels.
+
 For every study x disc level and both pathways (nnunet, coords), four stacks
 (slices.STACKS): midline sag T2, left and right parasagittal sag T1, level-matched
 axial T2. See src/pahs_lumbarai/slices.py for the rules (PI, 9 Dec 2026).
@@ -46,7 +52,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pahs_lumbarai import paths, seg_crops as S, slices as T  # noqa: E402
+from pahs_lumbarai import hidden as H, paths, seg_crops as S, slices as T  # noqa: E402
 from pahs_lumbarai.config import load_config, log_run  # noqa: E402
 from pahs_lumbarai.constants import LEVELS  # noqa: E402
 from pahs_lumbarai.coords_crops import load_coordinates, neighbour_indices  # noqa: E402
@@ -61,8 +67,8 @@ TYPED = {S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_OFFSET, T.F_NO_TARGET, T.F_NO_AXIAL,
          T.F_OUTSIDE}
 
 
-def find_task6(cfg, margin: int, test: bool = False) -> Path:
-    name = f"seg_crops_m{margin}" + ("_test" if test else "")
+def find_task6(cfg, margin: int, test: bool = False, suffix: str | None = None) -> Path:
+    name = f"seg_crops_m{margin}" + (suffix if suffix is not None else "_test" if test else "")
     local = Path(cfg["paths"]["out_dir"]) / name
     if (local / "offsets.csv").is_file():
         return local
@@ -261,10 +267,16 @@ def main():
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--test", action="store_true",
                     help="test bundles (end of Phase 1 only): no summaries, no sheets")
+    ap.add_argument("--hidden", default=None, metavar="DIR",
+                    help="bundles for the studies in DIR/test_images (hidden-test submission)")
     args = ap.parse_args()
-    if args.test and args.limit:
-        sys.exit("--test runs on the whole test partition, without --limit")
-    parts = ("test",) if args.test else PARTITIONS
+    if (args.test or args.hidden) and args.limit:
+        sys.exit("--test / --hidden run on every study, without --limit")
+    if args.test and args.hidden:
+        sys.exit("--test and --hidden are exclusive")
+    final = bool(args.test or args.hidden)      # frozen end-of-phase path: no summaries, no sheets
+    sfx = H.HIDDEN_SUFFIX if args.hidden else "_test" if args.test else ""
+    parts = ("test",) if args.test else ("hidden",) if args.hidden else PARTITIONS
     cfg = load_config(args.config)
     cc, tc = cfg["crops"], cfg["slices"]
     margin = float(cc["chosen_margin_mm"])
@@ -273,19 +285,23 @@ def main():
              gap_factor=float(tc["block_gap_factor"]))
     workers = args.workers or int(cc.get("workers", 4))
 
-    root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
-    if root is None:
-        sys.exit("LumbarDISC not found")
-    images_root = root / "train_images"
     manifest_path = ROOT / cfg["split"]["manifest"]
-    split = load_manifest(manifest_path)
-    ids = {q: studies(split, q, allow_test=args.test) for q in parts}
+    if args.hidden:
+        images_root, desc_csv, hid = H.hidden_source(args.hidden)
+        ids = {"hidden": hid}
+    else:
+        root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
+        if root is None:
+            sys.exit("LumbarDISC not found")
+        images_root, desc_csv = root / "train_images", root / "train_series_descriptions.csv"
+        split = load_manifest(manifest_path)
+        ids = {q: studies(split, q, allow_test=args.test) for q in parts}
     if args.limit:
         ids = {q: v[:args.limit] for q, v in ids.items()}
     partition_of = {s: q for q, v in ids.items() for s in v}
     keep = set(partition_of)
 
-    t6 = find_task6(cfg, int(margin), args.test)
+    t6 = find_task6(cfg, int(margin), args.test, suffix=sfx)
     print(f"Task 6 run: {t6}")
     offsets = pd.read_csv(t6 / "offsets.csv")
     off = {r.output: np.array([r.off_lr, r.off_ap, r.off_si]) for r in offsets.itertuples()}
@@ -295,13 +311,16 @@ def main():
     cd = S.cent_dicts(cent)
     t6_man = pd.read_csv(t6 / "crop_manifest.csv", low_memory=False)
 
-    desc = load_descriptions(root / "train_series_descriptions.csv")
+    desc = load_descriptions(desc_csv)
     desc = desc[desc.study_id.isin(keep)].copy()
     desc["sequence"] = desc.series_description.map(DESC_TO_SEQ)
-    coords = load_coordinates(root / "train_label_coordinates.csv", desc)
-    coords = coords[coords.study_id.isin(keep) & ~coords.placeholder]
+    if args.hidden:                               # no coordinates exist for these studies
+        coords = pd.DataFrame(columns=["study_id", "output", "series_id", "instance_number", "x", "y"])
+    else:
+        coords = load_coordinates(root / "train_label_coordinates.csv", desc)
+        coords = coords[coords.study_id.isin(keep) & ~coords.placeholder]
 
-    out = Path(cfg["paths"]["out_dir"]) / (f"level_stacks_m{int(margin)}" + ("_test" if args.test else ""))
+    out = Path(cfg["paths"]["out_dir"]) / (f"level_stacks_m{int(margin)}" + sfx)
     stack_dir = out / "stacks"
     out.mkdir(parents=True, exist_ok=True)
     conds = {c for v in T.STACK_CONDITIONS.values() for c in v}
@@ -333,7 +352,7 @@ def main():
     checks.append((f"Only {' and '.join(parts)} studies touched", touched <= keep,
                    f"{len(touched - keep)} outside"))
     off_sha = hashlib.sha256((t6 / "offsets.csv").read_bytes()).hexdigest()
-    if args.test:
+    if final:
         want = cfg["seg"].get("offsets_sha256")
         checks.append(("Offsets = the frozen train offsets (SHA-256)", off_sha == want,
                        f"{off_sha[:12]}..., expected {str(want)[:12]}..."))
@@ -368,15 +387,17 @@ def main():
     checks.append(("Crop pixels written for every stack", bool(okm.crop_file.notna().all()),
                    f"{int(okm.crop_file.notna().sum())} / {len(okm)}"))
 
-    if args.test:
-        print("\n" + "=" * 70 + "\nTEST BUNDLES (TASK 7 CODE) CHECKS\n" + "=" * 70)
+    if final:
+        tag = "HIDDEN" if args.hidden else "TEST"
+        print("\n" + "=" * 70 + f"\n{tag} BUNDLES (TASK 7 CODE) CHECKS\n" + "=" * 70)
         for name, ok, detail in checks:
             print(f"  [{'PASS' if ok else 'MISMATCH'}] {name}  ({detail})")
         passed = all(ok for _, ok, _ in checks)
         log_run(out, cfg, seed=cfg.get("seed"), manifest_path=manifest_path,
-                extra={"test": True, "task6_dir": str(t6), "task6_offsets_sha256": off_sha,
+                extra={"test": bool(args.test), "hidden": args.hidden, "task6_dir": str(t6),
+                       "task6_offsets_sha256": off_sha,
                        "checks": [dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]})
-        print(f"\nTEST BUNDLES {'PASSED' if passed else 'FAILED'}")
+        print(f"\n{tag} BUNDLES {'PASSED' if passed else 'FAILED'}")
         sys.exit(0 if passed else 1)
 
     # ---- report ----
