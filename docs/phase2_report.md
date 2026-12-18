@@ -184,7 +184,7 @@ The table compares raw with raw and scaled with scaled (95% CI). Lower is better
 
 Added 18 Dec 2026 by rescoring the saved test predictions; no choice depends on it (`scripts/post_test_extras.py`).
 
-**Why.** Our headline is the mean of 25 per-output QWKs, many of them at levels and sides with few abnormal cases. Papers more often pool all levels of a condition into one QWK, or report a binary agreement for Moderate-or-worse. A per-output macro QWK of 0.57 is not comparable with a pooled kappa of 0.72 or a binary kappa above 0.9.
+**Why.** Our headline is the mean of 25 per-output QWKs, many of them at levels and sides with few abnormal cases. Papers more often pool all levels of a condition into one QWK, or report a binary agreement for Moderate-or-worse. A per-output macro QWK of 0.57 is not comparable with a condition-level QWK of 0.74 [1] or a binary kappa above 0.9 [2].
 
 **Measures.**
 - **Pooled QWK:** one QWK over every label of the condition, all levels together.
@@ -212,6 +212,10 @@ Coordinate arm against LumbarNet-25, paired:
 - against T2-only, +0.189 and +0.204, with every CI excluding zero.
 
 The left and right values, and percent agreement, are in `outputs/phase2_task6/post_test/extras_ci.csv`.
+
+**Published comparators.**
+- **Trînc et al. [1]**, same RSNA LumbarDISC data, with the region of interest centred on the dataset's own expert coordinates (the setting of our coordinate arm). Best mean QWK 0.736 (2D ConvNeXt), computed per condition and macro-averaged over the five conditions; levels appear to be pooled within each condition, though the paper does not say so explicitly. Validation results, mean of five runs; no test-set QWK in the published text. Our closest measure, pooled QWK averaged over the five conditions on test: coordinate arm 0.650, nnU-Net arm 0.602, LumbarNet-25 0.412.
+- **Hallinan et al. [2]**, one centre (Singapore), 446 studies, four grades, internal test set of 50 patients graded by one musculoskeletal radiologist. Dichotomous agreement (Normal/Mild vs Moderate/Severe), Gwet κ for the DL model: central canal 0.96, lateral recess 0.92, neural foramina 0.89 (internal test); 0.95–0.96 on an external set of 100 scans. Ours, Gwet's AC1 for Moderate-or-worse on test: coordinate arm canal 0.895, foramina 0.747, subarticular 0.659; nnU-Net arm 0.888 / 0.677 / 0.615. The canal is close to their range; the foramina and the subarticular recesses (close to, but not the same as, their lateral recess) are well below.
 
 **Caution.** This puts our numbers in the same units, not on the same footing. Other studies used other data, readers, grade definitions and level counts. Many score against a consensus or expert reference, where RSNA has a single annotation per label.
 
@@ -247,6 +251,11 @@ The gain does not come from LumbarNet-25's weaker channel use.
 - The ViT branch and ensembles, and the "cropping vs localization" analysis (protocol 6.2).
 - Any further use of the RSNA test set. It may not inform any choice from now on.
 - **IRC:** deviation 1 is reported to the IRC in the protocol 1372 resubmission, before any PAHS data is used (decided 18 Dec 2026; wording in `protocol_deviations.md`).
+
+## References
+
+1. Trînc E-C, Ancuți C-O, Iacob E-R, Ancuți C. Beyond Accuracy: Multi-Level Ordinal Assessment of Lumbar Spine Degeneration from Multiplanar MRI Using the RSNA 2024 (LumbarDISC) Dataset and Condition-Specific Models. *Sensors*. 2026;26(21):6810. doi:10.3390/s26216810. Author list corrected in *Sensors*. 2026;26(24):7800 (results unchanged).
+2. Hallinan JTPD, Zhu L, Yang K, Makmur A, Algazwi DAR, Thian YL, Lau S, Choo YS, Eide SE, Yap QV, Chan YH, Tan JH, Kumar N, Ooi BC, Yoshioka H, Quek ST. Deep Learning Model for Automated Detection and Classification of Central Canal, Lateral Recess, and Neural Foraminal Stenosis at Lumbar Spine MRI. *Radiology*. 2021;300(1):130–138. doi:10.1148/radiol.2021204289.
 
 ## Where things are
 
