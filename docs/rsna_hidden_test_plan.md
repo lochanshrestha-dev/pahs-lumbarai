@@ -30,7 +30,7 @@ Everything comes from the signed Phase 2 freeze. Nothing is retrained, retuned o
 
 | Part | Frozen version |
 |---|---|
-| Localizer | nnU-Net from `kaggle-phase1-task5-train` (fold 0, `checkpoint_final`, 250 epochs); SHA-256 of `checkpoint_final.pth`, `plans.json` and `dataset.json`: *(recorded here before signing)* |
+| Localizer | nnU-Net from `kaggle-phase1-task5-train` (fold 0, `checkpoint_final`, 250 epochs); SHA-256 (`kaggle-hidden-test-hashes` v1, 18 Dec 2026, on the task5-train output last run 8 Dec, before Task 6 and the test crops): `fold_0/checkpoint_final.pth` `80691b36…8d88d`, `plans.json` `2892eb38…5e0`, `dataset.json` `6d6c2249…0b10d`; full hashes in `outputs/hidden_test_hashes/nnunet_model_sha256.json` and below |
 | Crop offsets | Task 6 train offsets, SHA-256 `e30fc849…` (`seg.offsets_sha256`) |
 | Slice selection and bundles | Task 7 code, ±30 mm, as in the test-crop run |
 | Grader | the three nnU-Net-arm dwce checkpoints (seeds 42 / 43 / 44) in `data/final_eval/freeze.json`, SHA-256 `362c77fc…` |
@@ -84,6 +84,13 @@ This plan covers the Phase 2 frozen nnU-Net arm only. Any later model (ViT branc
 - They trained directly on this metric and ensembled many models; ours is one model per seed, trained for grading, with calibration added afterwards.
 - Our pipeline was designed to run on two free T4 GPUs.
 - Our model and plan were fixed before seeing this data. The teams' final submissions were chosen with feedback from the public leaderboard.
+
+Full nnU-Net hashes (checked by the submission notebook):
+```
+80691b363c740a3c6108be7f8f9a69b2afbcd2346fc0eedcd49122eee118d88d  fold_0/checkpoint_final.pth
+2892eb381614515f917463860f7e57e8baa31e548aeea10a191c7a43858a45e0  plans.json
+6d6c22498e6cb390b6eb4c22085572a1a2e044e70db57f62e7b24bec0fc0b10d  dataset.json
+```
 
 ## Amendment 1 (18 Dec 2026): Kaggle late submission instead of a download
 
