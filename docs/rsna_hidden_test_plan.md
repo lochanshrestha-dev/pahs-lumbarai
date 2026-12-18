@@ -112,6 +112,55 @@ Full nnU-Net hashes (checked by the submission notebook):
 - *Runtime.* A scoring run that times out counts as a failed submission. **A fix for a timeout may not change any prediction: any fix must still reproduce our 296 test-study predictions exactly.** So nnU-Net settings (test-time mirroring, tile step size, checkpoint) and every Stage 2 setting stay as frozen; only packaging, I/O and parallelism may change. Before the first submission, the reproduction run on our 296 studies is timed end to end and scaled to the hidden test's study count; the estimate and Kaggle's limit are recorded here. For reference, segmentation alone took 1.25 h for 296 studies (`kaggle-phase1-test-crops` v4, one T4).
 - *Comparison.* Unchanged: the top-20 private scores above. The full private leaderboard (needed if our score falls below 20th) is saved before the first submission, not after.
 
+## Rehearsal results (18–19 Dec 2026): the exact-reproduction rule cannot be met as written; PI decision needed
+
+**Offline package.** `kaggle-hidden-test-package` v1: the repository at e733fbd plus 10 wheels for what the Kaggle image lacks (acvl_utils 0.2.8, batchgenerators 0.25.6, batchgeneratorsv2 0.3.10, connected-components-3d 4.1.1, dynamic_network_architectures 0.4.4, imagecodecs 2026.11.11, monai 1.6.2, nnunetv2 2.6.2, timm 1.0.22, yacs 0.1.8). Wheels bundle SHA-256:
+
+```
+b8a74239b2e3813185c9a83cb0537d1c5c512d6f23266b7ee298738ade12a09d
+```
+
+It installs offline on the GPU image (`gcr.io/kaggle-gpu-images/python@sha256:fc720c15…`, torch 2.11.0+cu130, python 3.13.16; the same versions as the Phase 1 test run on 14 Dec); 61 tests pass there.
+
+**Rehearsal** (`kaggle-hidden-test-rehearsal` v1, 83bf78f, one T4, internet off; our 296 test studies laid out like `test_images/`; no label read). Every structural check passes: nnU-Net model hashes match; 592 series segmented and 1 typed error, the same series as in Phase 1; 7,392 crops and 8 "no disc found", the same counts as in Phase 1; bundles and all four submission files are valid. The comparison with Phase 1 **fails**:
+
+- 3,594 of 5,851 nnU-Net stacks have a centre that differs by more than 0.001 mm (median 0.0016 mm, maximum 0.25 mm, none over 0.5 mm); one series choice and two slice choices differ.
+- Only 460 / 5,851 stacks have identical pixels.
+- The Stage 2 probabilities differ by up to 0.37, and 63 / 42 / 63 of 7,285 argmax grades change (s42 / s43 / s44).
+
+**Cause: nnU-Net inference on the GPU is not reproducible run to run.** The three follow-up runs below changed nothing frozen and read no labels:
+
+1. *Stage 2 alone* (`kaggle-hidden-test-determinism` v1). The hidden-mode prediction code, fed the Phase 1 test bundles, reproduces the Phase 2 test probabilities **exactly** (maximum difference 0.0, 0 grades changed, all three seeds). Everything after segmentation (crops, bundles, Stage 2, submission writer) is also deterministic: with the same masks, two runs gave identical centroids and probabilities. That run resumed from the v1 masks, so it does not test segmentation.
+2. *nnU-Net run to run* (`kaggle-hidden-test-determinism2` v1). On 40 test studies (80 series, 1,040 structure centroids), with the frozen code run twice in one session:
+   - in all 80 series, at least one structure's mask differs by a few voxels between runs, so the centroids move (median 0.001 mm, maximum 0.04 mm);
+   - forcing cuDNN into deterministic mode doesn't help (maximum 0.02 mm);
+   - each of these runs differs from the Phase 1 run by the same amount (maximum 0.04–0.05 mm).
+
+So the hidden-mode code is right, and the differences are run-to-run noise in nnU-Net's GPU inference. Rerunning the Phase 1 test pipeline itself would not reproduce its own predictions. No packaging fix can meet "reproduce exactly". Sub-0.1 mm centroid shifts change the interpolated crop pixels, and Stage 2 turns that into differences of up to 0.37 in probability, about 0.6–0.9% of grades.
+
+**Proposed replacement for the reproduction rule (needs the PI's decision; nothing is submitted before it).**
+- (a) Stage 2 and the submission writer must reproduce the Phase 2 test probabilities exactly from the Phase 1 test bundles. Passed.
+- (b) The full hidden-mode run must match Phase 1 in every structural count (series segmented, errors, crop and bundle counts and statuses), with nnU-Net stack centres within 0.5 mm. The rehearsal passes this; the largest centre difference was 0.25 mm.
+- (c) The same rule applies to any fix after a timeout.
+
+The size of the prediction differences is reported as is (above). No metric on our test labels is computed from them.
+
+**Runtime** (rehearsal v1, one T4, 296 studies):
+
+| Step | Time |
+|---|---|
+| segmentation | 70.1 min |
+| nnU-Net crops | 4.1 min |
+| bundles | 2.5 min |
+| Stage 2 and submissions | 1.7 min |
+| **total** | **1.31 h (0.44 h per 100 studies)** |
+
+Scaled to 716 studies: **3.2 h** (segmentation 2.8 h). Kaggle's runtime limit for this competition still has to be checked and recorded here.
+
+**Note for the scoring notebook.** `segment_lumbardisc.py` resumes from any attached output that holds `seg_lumbardisc_hidden`. The scoring notebook must attach none, and it stops if one is attached.
+
+Local copies: `outputs/hidden_test_rehearsal/v1/`.
+
 ## Submission log
 
 | Date | # | Commit | Notebook version | Status | Public | Private |
