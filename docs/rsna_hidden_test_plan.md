@@ -181,6 +181,15 @@ All 5,851 nnU-Net stacks are "ok" in every run, with no status differences. On e
 
 **PI decision (19 Dec 2026), made after the result: accepted.** Hidden mode is judged reproducible within the frozen code's own run-to-run variation, on the count measures above. The failed largest-shift measure is reported as it is, with the failed rule (d) result and the fact that this acceptance came after the numbers were known. The rule was not changed, and no further reruns were made. The same comparison (rules a–c plus the rule (d) counts) applies to any fix after a failed submission.
 
+*Check of the stack that moved most, asked by the PI before the acceptance is final.* Run on Kaggle in `kaggle-hidden-test-max-stack` v1 (CPU; manifests and centroid files only, no images, no labels).
+- **Stack.** Study 2155667219, **L5–S1**, midline sagittal T2. It is the largest shift in both hidden pairs: 0.247 mm P1–H1 and 0.242 mm F2–H1. The L5–S1 axial stack of the same study comes second (0.210 / 0.206 mm).
+- **Series and slice.** The same in all three runs: series 2142829, centre slice 7, slices 5–9, plane distance 0.38 mm. Status is "ok" in every run.
+- **Phase 1 vs frozen rerun.** This stack moved **0.009 mm** between P1 and F2 (rank 310 of 5,851 in that pair). The large move came from H1's own segmentation run.
+- **Cause.** In this study the nnU-Net L5–S1 disc mask on sag T2 (target label 10) is tiny, 167 voxels against about 1,600–2,400 for the other discs, and it is the same size in all three runs. In H1 it has one more voxel (168). That moves the disc centroid 0.137 mm, which moves the stack centre (disc centroid plus the frozen offset) 0.24 mm. Every other centroid of the study moved ≤ 0.014 mm.
+- **Same mechanism in the reference pair.** The frozen code's own largest shift (P1–F2, 0.141 mm; study 2676098721, also L5–S1 midline sag T2, same series and slices) is again a one-voxel change at the edge of a small L5–S1 disc mask (909 vs 910 voxels).
+
+So the 0.247 mm shift is an unstable disc edge: one voxel on a small L5–S1 mask. There is no series, slice or status change, and nothing that differs between hidden mode and the frozen code. **Under the PI's condition, the acceptance stands (19 Dec 2026).** That small L5–S1 mask is present in the Phase 1 run too; it's a property of the frozen segmentation of this study, not of the hidden mode.
+
 **Runtime** (rehearsal v1, one T4, 296 studies):
 
 | Step | Time |
