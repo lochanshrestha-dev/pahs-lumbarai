@@ -145,6 +145,24 @@ So the hidden-mode code is right, and the differences are run-to-run noise in nn
 
 The size of the prediction differences is reported as is (above). No metric on our test labels is computed from them.
 
+**(d) added by the PI (19 Dec 2026).** On the same studies, hidden mode vs Phase 1 must differ no more than the frozen code vs itself across two runs: centre shifts, share of identical stack pixels, and grade changes per seed, all in the same range.
+
+*How (d) is run.* This was written down on 19 Dec, before the second frozen run existed, so no number from that run had been seen.
+- *Runs.* The 296 test studies only.
+  - **P1**: the Phase 1 test bundles (`kaggle-phase1-test-crops` v4), with Phase 2 test probabilities.
+  - **F2**: a second run of the frozen `--test` path (`segment_lumbardisc.py`, `make_seg_crops.py`, `make_level_stacks.py`, all with `--test`) at the same package commit, with probabilities from the Stage 2 code shown in (a) to reproduce Phase 2 exactly. It runs with no earlier test output attached, so nothing is resumed.
+  - **H1**: hidden-mode rehearsal v1.
+  - No label is read. Grades are compared on the 7,285 outputs of the Phase 2 test prediction files, read without the label column.
+- *Reference.* Frozen vs itself is the pair P1–F2. Hidden vs frozen is two pairs, P1–H1 and F2–H1; both must pass.
+- *Measures, per pair.* All four are "worse when higher":
+  1. the largest nnU-Net stack-centre shift;
+  2. the number of nnU-Net stacks whose centre shifts by more than 0.001 mm;
+  3. the number of nnU-Net stacks whose pixels are not identical;
+  4. the number of grade (argmax) changes, for each seed.
+
+  The median and 99th-percentile centre shifts, and series and slice changes, are reported beside them.
+- *"Same range".* Every measure of each hidden-vs-frozen pair must be at most 1.5 × the same measure for P1–F2. This margin is Claude's proposal, for the PI to confirm or change before the F2 numbers are read.
+
 **Runtime** (rehearsal v1, one T4, 296 studies):
 
 | Step | Time |
