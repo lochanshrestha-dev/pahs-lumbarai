@@ -163,6 +163,22 @@ The size of the prediction differences is reported as is (above). No metric on o
   The median and 99th-percentile centre shifts, and series and slice changes, are reported beside them.
 - *"Same range".* Every measure of each hidden-vs-frozen pair must be at most 1.5 × the same measure for P1–F2. This margin is Claude's proposal, for the PI to confirm or change before the F2 numbers are read.
 
+*Result (19 Dec 2026): **RULE (d) FAILED**, on one measure only.* The F2 run (`kaggle-hidden-test-frozen-rerun` v1) was compared in `kaggle-hidden-test-rule-d` v1 (`hidden_rehearsal.py` at 24e2edf; margin as fixed in 45760a5). Neither the PI nor Claude had confirmed or changed the margin before these numbers were read.
+
+| Measure | P1–F2 (frozen vs itself) | P1–H1 | F2–H1 | Limit (1.5 ×) |
+|---|---|---|---|---|
+| largest centre shift, mm | 0.141 | **0.247** | **0.242** | 0.212 |
+| stacks with centre shift > 0.001 mm | 3,987 | 3,806 | 4,023 | 5,980 |
+| stacks with pixels not identical | 5,509 | 5,391 | 5,484 | 8,264 |
+| grade changes, s42 | 66 | 63 | 69 | 99 |
+| grade changes, s43 | 47 | 42 | 49 | 70 |
+| grade changes, s44 | 64 | 63 | 65 | 96 |
+| *reported:* median / 99th-percentile shift, mm | 0.0018 / 0.016 | 0.0016 / 0.015 | 0.0017 / 0.018 | |
+| *reported:* series / slice changes | 0 / 1 | 1 / 2 | 1 / 1 | |
+| *reported:* largest probability difference, s42 / s43 / s44 | 0.25 / 0.52 / 0.29 | 0.37 / 0.34 / 0.31 | 0.41 / 0.62 / 0.33 | |
+
+All 5,851 nnU-Net stacks are "ok" in every run, with no status differences. On every count measure (centre shifts, pixels, grade changes), hidden vs frozen falls inside the frozen code's own variation; P1–H1 is below P1–F2 on all of them. The one failure is the largest single-stack centre shift: 0.247 and 0.242 mm against a limit of 0.212 mm. That limit comes from a single maximum in a single frozen pair. Every shift in every pair is under 0.25 mm, against a 0.6–0.9 mm pixel size. As written, the rule fails. Whether to accept this, or to change the rule (for example, take the reference range from more than one frozen rerun), is the PI's decision. Nothing has been submitted.
+
 **Runtime** (rehearsal v1, one T4, 296 studies):
 
 | Step | Time |
