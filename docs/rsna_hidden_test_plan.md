@@ -179,6 +179,8 @@ The size of the prediction differences is reported as is (above). No metric on o
 
 All 5,851 nnU-Net stacks are "ok" in every run, with no status differences. On every count measure (centre shifts, pixels, grade changes), hidden vs frozen falls inside the frozen code's own variation; P1–H1 is below P1–F2 on all of them. The one failure is the largest single-stack centre shift: 0.247 and 0.242 mm against a limit of 0.212 mm. That limit comes from a single maximum in a single frozen pair. Every shift in every pair is under 0.25 mm, against a 0.6–0.9 mm pixel size. As written, the rule fails. Whether to accept this, or to change the rule (for example, take the reference range from more than one frozen rerun), is the PI's decision. Nothing has been submitted.
 
+**PI decision (19 Dec 2026), made after the result: accepted.** Hidden mode is judged reproducible within the frozen code's own run-to-run variation, on the count measures above. The failed largest-shift measure is reported as it is, with the failed rule (d) result and the fact that this acceptance came after the numbers were known. The rule was not changed, and no further reruns were made. The same comparison (rules a–c plus the rule (d) counts) applies to any fix after a failed submission.
+
 **Runtime** (rehearsal v1, one T4, 296 studies):
 
 | Step | Time |
