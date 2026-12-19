@@ -107,6 +107,7 @@ Full nnU-Net hashes (checked by the submission notebook):
 
   Raw (unscaled) probabilities are not submitted: each would cost a submission and the raw log loss is already reported on our own test split.
 - *Failed submissions.* A submission that returns an error instead of a score may be fixed and resubmitted. A fix may touch only the offline packaging or the reader for Kaggle's layout, never a frozen part (table above). A submission that returns a score is final and is never resubmitted. Every attempt is logged in this file: date, commit, notebook version, status, score.
+- *Daily limit.* 2 submissions per day (competition page, Rules → Submission Limits), reset at 00:00 UTC. S1 is scored before S2 is sent.
 - *Dropped, since labels never reach us:* QWK, pooled QWK, AC1, Severe AUC, L4–L5 false-positive rate, bootstrap CIs, the score without failed studies and the list of failed studies. Studies the pipeline can't process still get the training-set class frequencies per condition (unchanged).
 - *Code.* The notebook runs with internet off: the repository at the signed commit, the pinned packages (wheels), the nnU-Net model, the three Stage 2 checkpoints and the frozen files are attached as private Kaggle datasets, and their SHA-256 hashes are checked in the notebook against `freeze.json`, `stage2_temperatures.json`, the nnU-Net hashes in the frozen-parts table and the hash of the wheels bundle (*recorded here before signing*); any mismatch stops the notebook before a prediction is made. The only new code is a mode that takes the study list from `test_images` instead of the split manifest and runs the nnU-Net arm without labels. **Before any submission**, the same notebook, pointed at our own 296 test studies, must reproduce the Phase 2 nnU-Net test bundles and predictions exactly (predictions only; no metric is computed), and it must write a valid `submission.csv` for the competition's single example study. *(The exact-reproduction part could not hold, because nnU-Net GPU inference varies run to run. It is replaced by rules (a)–(d) and the PI's decision under "Rehearsal results" below.)*
 - *Runtime.* A scoring run that times out counts as a failed submission. **A fix for a timeout may not change any prediction: any fix must still reproduce our 296 test-study predictions exactly.** So nnU-Net settings (test-time mirroring, tile step size, checkpoint) and every Stage 2 setting stay as frozen; only packaging, I/O and parallelism may change. Before the first submission, the reproduction run on our 296 studies is timed end to end and scaled to the hidden test's study count; the estimate and Kaggle's limit are recorded here. For reference, segmentation alone took 1.25 h for 296 studies (`kaggle-phase1-test-crops` v4, one T4). *(The "reproduce exactly" requirement for a timeout fix is replaced by rule (c) and the PI's decision under "Rehearsal results".)*
@@ -200,7 +201,7 @@ So the 0.247 mm shift is an unstable disc edge: one voxel on a small L5–S1 mas
 | Stage 2 and submissions | 1.7 min |
 | **total** | **1.31 h (0.44 h per 100 studies)** |
 
-Scaled to 716 studies: **3.2 h** (segmentation 2.8 h). Kaggle's runtime limit: checked by the PI on the competition page (19 Dec 2026), who confirms the limit leaves enough room for this estimate.
+Scaled to 716 studies: **3.2 h** (segmentation 2.8 h). Kaggle's runtime limit (competition page, Code Requirements): not recorded.
 
 **Note for the scoring notebook.** `segment_lumbardisc.py` resumes from any attached output that holds `seg_lumbardisc_hidden`. The scoring notebook must attach none, and it stops if one is attached.
 
@@ -222,3 +223,5 @@ The scripts it runs add their own stops: the nnU-Net model hashes, the signed fr
 ## Sign-off
 
 **Signed off by the PI, Dr. Lochan Shrestha, 19 December 2026.** Code: package commit e733fbd (wheels bundle `b8a74239…a09d`), scoring notebook as in f038a90. Plan: as committed with this sign-off. Any later change is a new, dated amendment.
+
+*Recorded after sign-off, 19 Dec 2026, at the PI's request (facts, no change to the plan):* the daily submission limit (2 per day, 00:00 UTC reset), and the runtime-limit line corrected to "not recorded"; the earlier wording said the PI had checked it, which he had not stated.
