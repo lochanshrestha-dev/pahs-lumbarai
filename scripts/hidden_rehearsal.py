@@ -18,7 +18,19 @@ compare (nnU-Net pathway only; no metric is computed, no label is used):
   3. same pixels in every nnU-Net stack;
   4. per seed, raw probabilities of every output in the Phase 2 test predictions:
      max difference <= PROB_TOL and no argmax change.
-Passing all four is the check the plan requires before any submission.
+Passing all four was the first rule; nnU-Net GPU inference turned out not to be
+reproducible run to run, so the plan's rule (d) replaces it:
+
+    python scripts/hidden_rehearsal.py pairs --run P1 BUNDLES PREDS --run F2 BUNDLES PREDS \
+        --run H1 BUNDLES PREDS --reference P1 F2 --test-predictions DIR [--out-csv FILE]
+
+pairs (rule d): for every pair of runs, the four "worse when higher" measures (largest
+nnU-Net stack-centre shift, stacks with centre shift > 1e-3 mm, stacks with pixels not
+identical, grade changes per seed) plus median / 99th-percentile shift and series / slice
+changes. Every pair that includes a hidden-mode run (name starting with "H") must have
+each measure <= MARGIN x the reference pair's. PREDS is either a Phase 2 final/test
+folder (<run>/predictions.csv) or a folder with wide_<run>.csv; grades are compared on
+the outputs of the Phase 2 test prediction files (--test-predictions), label column not read.
 """
 import argparse
 import os
@@ -37,6 +49,8 @@ from pahs_lumbarai.hidden import HIDDEN_SUFFIX  # noqa: E402
 PROB_TOL = 1e-5
 CENTRE_TOL_MM = 1e-3
 SEEDS = (42, 43, 44)
+MARGIN = 1.5          # rule (d): "same range" = at most 1.5 x frozen vs itself (plan, 19 Dec)
+COLS = ["normal_mild", "moderate", "severe"]
 
 
 def make_dir(lumbardisc: Path, dest: Path, manifest=None) -> int:
@@ -111,6 +125,74 @@ def compare_predictions(out_dir: Path, test_preds: Path) -> list:
     return checks
 
 
+def load_probs(preds: Path, run: str) -> pd.DataFrame:
+    """study_id, output, normal_mild, moderate, severe from either layout; labels never read."""
+    if (preds / run / "predictions.csv").is_file():
+        p = pd.read_csv(preds / run / "predictions.csv",
+                        usecols=["study_id", "condition_level", "prob_normal_mild", "prob_moderate", "prob_severe"])
+        return p.rename(columns={"condition_level": "output", **{f"prob_{c}": c for c in COLS}})
+    return pd.read_csv(preds / f"wide_{run}.csv", usecols=["study_id", "output"] + COLS)
+
+
+def nnunet_stacks(bundles: Path) -> pd.DataFrame:
+    a = pd.read_csv(bundles / "stack_manifest.csv", low_memory=False)
+    return a[a.source == "nnunet"].copy()
+
+
+def pair_measures(a_dir: Path, b_dir: Path, a_preds: Path, b_preds: Path, keys: pd.DataFrame) -> dict:
+    a, b = nnunet_stacks(a_dir), nnunet_stacks(b_dir)
+    m = a.merge(b, on=["study_id", "level", "stack"], suffixes=("_a", "_b"))
+    ok = m[(m.status_a == "ok") & (m.status_b == "ok")].copy()
+    d = np.sqrt(sum((ok[f"centre_{x}_mm_a"] - ok[f"centre_{x}_mm_b"]) ** 2 for x in "xyz"))
+    out = dict(stacks_compared=len(ok), status_differs=int((m.status_a.astype(str) != m.status_b.astype(str)).sum()),
+               max_shift_mm=float(d.max()) if len(d) else 0.0,
+               n_shift_gt_0001=int((d > CENTRE_TOL_MM).sum()),
+               median_shift_mm=float(d.median()) if len(d) else 0.0,
+               p99_shift_mm=float(d.quantile(.99)) if len(d) else 0.0,
+               series_differs=int((ok.series_id_a.astype(str) != ok.series_id_b.astype(str)).sum()),
+               slices_differ=int((ok.slice_indices_a.astype(str) != ok.slice_indices_b.astype(str)).sum()))
+    bad = 0
+    for s, g in ok.groupby("study_id"):
+        za, zb = np.load(a_dir / "stacks" / f"{s}.npz"), np.load(b_dir / "stacks" / f"{s}.npz")
+        for ka, kb in zip(g.crop_key_a, g.crop_key_b):
+            if ka not in za or kb not in zb or not np.array_equal(za[ka], zb[kb]):
+                bad += 1
+    out["n_pixels_differ"] = bad
+    for seed in SEEDS:
+        r = f"nnunet_dwce_s{seed}"
+        j = keys.merge(load_probs(a_preds, r), on=["study_id", "output"], how="left") \
+                .merge(load_probs(b_preds, r), on=["study_id", "output"], how="left", suffixes=("_a", "_b"))
+        pa, pb = j[[f"{c}_a" for c in COLS]].to_numpy(float), j[[f"{c}_b" for c in COLS]].to_numpy(float)
+        if np.isnan(pa).any() or np.isnan(pb).any():
+            raise ValueError(f"{r}: outputs missing in one run")
+        out[f"grade_changes_s{seed}"] = int((pa.argmax(1) != pb.argmax(1)).sum())
+        out[f"max_prob_diff_s{seed}"] = float(np.abs(pa - pb).max())
+    return out
+
+
+RULE_MEASURES = ["max_shift_mm", "n_shift_gt_0001", "n_pixels_differ"] + [f"grade_changes_s{s}" for s in SEEDS]
+
+
+def rule_d(runs: dict, reference: tuple, test_preds: Path) -> tuple[pd.DataFrame, bool]:
+    """runs: name -> (bundles, preds). Returns the table of every pair and whether rule (d) passes."""
+    keys = load_probs(test_preds, f"nnunet_dwce_s{SEEDS[0]}")[["study_id", "output"]]
+    names = list(runs)
+    rows = []
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            r = pair_measures(Path(runs[x][0]), Path(runs[y][0]), Path(runs[x][1]), Path(runs[y][1]), keys)
+            rows.append(dict(pair=f"{x}-{y}", **r))
+    t = pd.DataFrame(rows).set_index("pair")
+    ref = t.loc["-".join(reference)] if "-".join(reference) in t.index else t.loc["-".join(reference[::-1])]
+    t["role"] = ["reference" if p in ("-".join(reference), "-".join(reference[::-1]))
+                 else "hidden vs frozen" if any(n.startswith("H") for n in p.split("-")) else "other" for p in t.index]
+    hid = t[t.role == "hidden vs frozen"]
+    for mname in RULE_MEASURES:
+        t[f"{mname}_ok"] = t[mname] <= MARGIN * ref[mname]
+    passed = len(hid) > 0 and bool(t.loc[hid.index, [f"{m}_ok" for m in RULE_MEASURES]].all().all())
+    return t, passed
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -122,7 +204,25 @@ def main():
     c.add_argument("--out-dir", default=None)
     c.add_argument("--test-bundles", required=True, help="Phase 1 level_stacks_m30_test folder")
     c.add_argument("--test-predictions", required=True, help="Phase 2 final/test folder (one subfolder per run)")
+    q = sub.add_parser("pairs")
+    q.add_argument("--run", nargs=3, action="append", required=True, metavar=("NAME", "BUNDLES", "PREDS"))
+    q.add_argument("--reference", nargs=2, required=True)
+    q.add_argument("--test-predictions", required=True, help="Phase 2 final/test folder: which outputs to compare")
+    q.add_argument("--out-csv", default=None)
     args = ap.parse_args()
+    if args.cmd == "pairs":
+        t, ok = rule_d({n: (b, p) for n, b, p in args.run}, tuple(args.reference), Path(args.test_predictions))
+        pd.set_option("display.width", 250)
+        print("\n" + "=" * 70 + f"\nRULE (d): hidden vs frozen <= {MARGIN} x frozen vs itself ({'-'.join(args.reference)})\n" + "=" * 70)
+        print(t.drop(columns=[c for c in t.columns if c.endswith("_ok")]).T.to_string())
+        for p in t[t.role == "hidden vs frozen"].index:
+            for mname in RULE_MEASURES:
+                ref = t.loc[t.role == "reference", mname].iloc[0]
+                print(f"  [{'PASS' if t.loc[p, mname + '_ok'] else 'FAIL'}] {p} {mname}: {t.loc[p, mname]:.4g} <= {MARGIN} x {ref:.4g}")
+        if args.out_csv:
+            t.to_csv(args.out_csv)
+        print(f"\nRULE (d) {'PASSED' if ok else 'FAILED'}")
+        sys.exit(0 if ok else 1)
     if args.cmd == "make-dir":
         n = make_dir(Path(args.lumbardisc), Path(args.dest))
         print(f"{n} test studies linked into {args.dest}")

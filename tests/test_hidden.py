@@ -119,3 +119,66 @@ def test_hidden_refuses_limit_and_test(tmp_path):
         assert r.returncode != 0 and "without --limit" in r.stderr, script
         r = run(script, cfg_f, "--hidden", str(tmp_path), "--test", cwd=tmp_path)
         assert r.returncode != 0 and "exclusive" in r.stderr, script
+
+
+def _fake_run(root, shift, flip_pix, probs, name, labelled=False):
+    """One run: nnU-Net stack manifest + stacks (2 studies x 4 stacks), and predictions."""
+    rows, stacks = [], {}
+    rng = np.random.default_rng(0)
+    for s in (1000001, 1000002):
+        z = {}
+        for k, st in enumerate(["sag_t2_mid", "sag_t1_left", "sag_t1_right", "ax_t2"]):
+            key = f"l4_l5__{st}__nnunet"
+            i = (s % 10 - 1) * 4 + k
+            rows.append(dict(study_id=s, level="l4_l5", stack=st, source="nnunet", status="ok", crop_key=key,
+                             series_id=7, slice_indices="[1, 2, 3, 4, 5]",
+                             centre_x_mm=10.0 + shift[i], centre_y_mm=0.0, centre_z_mm=0.0))
+            px = rng.integers(0, 255, (5, 8, 8), dtype=np.uint8)
+            if i in flip_pix:
+                px[0, 0, 0] ^= 1
+            z[key] = px
+        stacks[s] = z
+    b = root / name / "bundles"
+    (b / "stacks").mkdir(parents=True)
+    pd.DataFrame(rows).to_csv(b / "stack_manifest.csv", index=False)
+    for s, z in stacks.items():
+        np.savez(b / "stacks" / f"{s}.npz", **z)
+    p = root / name / "preds"
+    for seed in (42, 43, 44):
+        r = f"nnunet_dwce_s{seed}"
+        w = probs.copy()
+        if labelled:
+            (p / r).mkdir(parents=True, exist_ok=True)
+            w.rename(columns={"output": "condition_level", **{c: f"prob_{c}" for c in ["normal_mild", "moderate", "severe"]}}) \
+             .assign(true_label=0).to_csv(p / r / "predictions.csv", index=False)
+        else:
+            p.mkdir(parents=True, exist_ok=True)
+            w.to_csv(p / f"wide_{r}.csv", index=False)
+    return b, p
+
+
+def test_rule_d_pairs(tmp_path):
+    import hidden_rehearsal as R
+    outs = [f"o{j}" for j in range(10)]
+    base = pd.DataFrame([dict(study_id=s, output=o, normal_mild=.6, moderate=.3, severe=.1)
+                         for s in (1000001, 1000002) for o in outs])
+
+    def flipped(n):
+        w = base.copy()
+        w.loc[:n - 1, ["normal_mild", "moderate"]] = [.3, .6]
+        return w
+    z = np.zeros(8)
+    s_small = z.copy(); s_small[[1, 2]] = [0.01, 0.02]
+    p1 = _fake_run(tmp_path, z, set(), base, "P1", labelled=True)
+    f2 = _fake_run(tmp_path, s_small, {1, 2}, flipped(2), "F2")
+    h_ok = _fake_run(tmp_path, s_small * 1.2, {1, 2}, flipped(3), "Hok")
+    t, ok = R.rule_d({"P1": p1, "F2": f2, "H1": h_ok}, ("P1", "F2"), p1[1])
+    assert ok, t
+    assert t.loc["P1-F2", "grade_changes_s42"] == 2 and t.loc["P1-F2", "n_pixels_differ"] == 2
+    assert t.loc["P1-F2", "n_shift_gt_0001"] == 2 and abs(t.loc["P1-F2", "max_shift_mm"] - 0.02) < 1e-9
+    assert t.loc["P1-F2", "role"] == "reference" and t.loc["P1-H1", "role"] == "hidden vs frozen"
+    # too many grade changes -> fails
+    s_big = z.copy(); s_big[[1, 2, 3, 4]] = 0.01
+    h_bad = _fake_run(tmp_path, s_big, {1, 2, 3, 4, 5}, flipped(8), "Hbad")
+    t, ok = R.rule_d({"P1": p1, "F2": f2, "H1": h_bad}, ("P1", "F2"), p1[1])
+    assert not ok and not t.loc["P1-H1", "grade_changes_s42_ok"] and not t.loc["P1-H1", "n_pixels_differ_ok"]
