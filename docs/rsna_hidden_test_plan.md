@@ -219,6 +219,7 @@ The scripts it runs add their own stops: the nnU-Net model hashes, the signed fr
 
 | Date | # | Commit | Notebook version | Status | Public | Private |
 |---|---|---|---|---|---|---|
+| 19 Dec 2026 (sent 10:47 UTC, scored by 15:14 UTC) | S1 (s42) | e733fbd (notebook as f038a90) | `kaggle-hidden-test-submit` v1 | complete | 0.560774 | 0.663884 |
 
 ## Sign-off
 
