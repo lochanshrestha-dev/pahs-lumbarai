@@ -205,7 +205,7 @@ So the 0.247 mm shift is an unstable disc edge: one voxel on a small L5–S1 mas
 | Stage 2 and submissions | 1.7 min |
 | **total** | **1.31 h (0.44 h per 100 studies)** |
 
-Scaled to 716 studies: **3.2 h** (segmentation 2.8 h). Kaggle's runtime limit (competition page, Code Requirements): not recorded.
+Scaled to 716 studies: **3.2 h** (segmentation 2.8 h). Kaggle's runtime limit (competition page, Code Requirements): ≤ 9 h for a GPU notebook, second-hand (recorded 20 Dec 2026; see the note after the sign-off).
 
 **Note for the scoring notebook.** `segment_lumbardisc.py` resumes from any attached output that holds `seg_lumbardisc_hidden`. The scoring notebook must attach none, and it stops if one is attached.
 
@@ -258,3 +258,5 @@ SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed vari
 **Signed off by the PI, Dr. Lochan Shrestha, 19 December 2026.** Code: package commit e733fbd (wheels bundle `b8a74239…a09d`), scoring notebook as in f038a90. Plan: as committed with this sign-off. Any later change is a new, dated amendment.
 
 *Recorded after sign-off, 19 Dec 2026, at the PI's request (facts, no change to the plan):* the daily submission limit (2 per day, 00:00 UTC reset), and the runtime-limit line corrected to "not recorded"; the earlier wording said the PI had checked it, which he had not stated.
+
+*Recorded after sign-off, 20 Dec 2026, from the PI (a fact, no change to the plan):* the runtime limit, which replaces "not recorded" above. In the PI's words: "GPU notebook ≤ 9 h run-time (CPU also ≤ 9 h), second-hand: quoted by a competitor from the Code Requirements section in discussion 515501; that section is no longer shown on the Overview page, so it could not be read from Kaggle's own text. Consistent with our S1–S4 runs, which each completed in about 4–4.5 h. Internet access is not stated anywhere I could find and is left unconfirmed; the scoring notebook runs offline regardless."
