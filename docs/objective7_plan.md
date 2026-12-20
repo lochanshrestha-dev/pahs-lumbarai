@@ -1,0 +1,156 @@
+# Objective 7 plan: ViT branch and benchmark ensembles
+
+**Status: DRAFT, 20 December 2026. Not signed. Nothing is trained until the PI signs this plan.**
+
+It follows protocol v5 Section 4.4 (ensembles are a benchmark, not for deployment), Section 5 step 5 (ViT branch and ensembles), Section 8, and the "Later models" rule in `rsna_hidden_test_plan.md`. The PI's decisions of 20 Dec 2026 are taken as given, including the three made after the first draft (rehearsal on validation, the 128 px fallback, the ViT learning rate). The remaining **[proposed]** items are Claude's proposals within those decisions. As in Phases 1 and 2, every task ends with a check that must pass before the next one starts.
+
+## What this is and is not
+
+- **A benchmark.** The ViT and the ensembles are measured against the Phase 2 EfficientNet-B4 nnU-Net arm and against the RSNA 2024 leaderboard. **Nothing is adopted:** the deployable model stays the single EfficientNet-B4 (Section 4.4). No Section 8 rule applies to these models, and no result here changes a Phase 2 choice.
+- **Exploratory.** Following Section 5 ("Multiple comparisons"), comparisons are reported without adjustment, as effect sizes with paired-bootstrap intervals.
+- **Our test split stays closed.** No ViT or ensemble is ever run on, or scored against, the 296 test studies. The hidden-test rehearsal runs on the 296 validation studies (PI, 20 Dec 2026).
+
+## Data
+
+nnU-Net arm only: the same Task 6 / Task 7 nnU-Net bundles as Phase 2 Task 5 (`level_stacks_m30/`, source `nnunet`), the same train/validation split (1,383 / 296 studies), and the same items (`stage2_data.py`: 6,915 train / 1,480 validation; 7,286 annotated validation labels). Miscounted and level-shift train studies stay in, as in Task 5.
+
+## The ViT [proposed]
+
+**Model:** `vit_small_patch16_224.augreg_in21k_ft_in1k` (timm): ViT-S/16, 22 M parameters, pretrained on ImageNet-21k and fine-tuned on ImageNet-1k with the AugReg recipe (Steiner et al., "How to train your ViT?", 2022).
+
+**Why this one:**
+- **Size matched to the B4.** At 22 M parameters against EfficientNet-B4's 17.5 M, the comparison is about the architecture, not a much larger model. ViT-Tiny (5.6 M) is a weaker benchmark, and ViT-Base (86 M) costs several times more for a benchmark that ends in no deployment.
+- **Pretraining suited to small data.** ViTs need strong pretraining when fine-tuned on a few thousand items. AugReg's ImageNet-21k weights transferred better than ImageNet-1k-only weights (DeiT) on small downstream sets in that paper. Our train set is 6,915 items.
+- **Standard and offline-ready.** It is in timm, and Kaggle's images carry timm. The weights download once during training, with internet on, as the B4's did. Inference loads our checkpoints with `pretrained=False`, so the hidden-test notebook stays offline.
+
+**Input handling:**
+- **5 slices as 5 channels**, the same as the B4: timm builds the patch embedding with `in_chans=5` and adapts the pretrained RGB filters to 5 channels with the same rule it uses for the B4 stem (`adapt_input_conv`: RGB weights repeated across channels and rescaled by 3/5).
+- **128 × 128 crops are upsampled to 224 × 224** (bilinear, inside the model, after normalisation) before the patch embedding. Reasons:
+  - It keeps the pretrained 14 × 14 positional embedding as trained, with no interpolation.
+  - It gives 196 tokens of about 4.3 mm each on a ±30 mm crop. At native 128 px there would be 64 tokens of about 7.5 mm each, coarse for a foramen or a lateral recess.
+  - The crops, the 5 slices and the augmentation are unchanged. The resize happens only inside the ViT encoder, so the B4 path is untouched.
+- **Features:** the class token (timm's default for this model), 384 values per stack. The fusion MLP's input shrinks from 2 × 1792 + 18 to 2 × 384 + 18; nothing else in the fusion or heads changes.
+- **Normalisation:** the same single grey-channel scaling as the B4 (mean 0.45, SD 0.225), unchanged.
+
+**Cost** (measured locally with timm 1.0.32's FLOP counter, one 5-channel stack): B4 at 128 px 0.50 GFLOPs; ViT-S/16 at 224 px 4.64 GFLOPs; ViT-S/16 at native 128 px 1.45 GFLOPs. One training step is 32 bundles × 4 stacks = 128 stack passes. Phase 2's B4 nnU-Net runs took about 110 s per epoch on a T4, with two runs in parallel; most of that is data loading and GPU augmentation, which are unchanged. The ViT's extra compute is estimated at under 1 min per epoch on a T4 with mixed precision, so about 2–3 min per epoch, ≤ 3 h for 60 epochs, and about 1–1.5 h at the B4's early-stopping point (24–35 epochs). The smoke run measures it (Task 2).
+
+**Fallback, fixed now and decided on timing only (approved by the PI, 20 Dec 2026).** If the smoke run projects more than 3 h for a 60-epoch run, the model is still ViT-S/16 but at native 128 px: no resize, with the positional embedding interpolated from 14 × 14 to 8 × 8 by timm (1.45 GFLOPs). The choice is made from the smoke timing, before any ViT validation metric exists. It is recorded in this file, and only one of the two is ever trained.
+
+## Everything else as in the Phase 2 nnU-Net arm
+
+dwce loss; class weights 0.43 / 2.08 / 5.32; level embedding (16); fusion MLP (512) and heads; missing stacks become zero features plus a flag; augmentation rotation ±10° and intensity jitter only, no flips; AdamW, weight decay 0.01, cosine schedule (see the learning rate below); batch 32; mixed precision; ≤ 60 epochs; early stopping on validation macro QWK, patience 10; best checkpoint kept. Seeds 42 / 43 / 44, one per GPU, two in parallel per Kaggle session. Every run writes `run_info.json` via `config.log_run`; the timm version is added to its `versions` block, since the B4 runs didn't record it.
+
+**Learning rate: the one training setting that differs (PI, 20 Dec 2026, fixed before any training).** The ViT runs use a peak learning rate of **1e-4**, reached by linear warm-up over 1 epoch, then the same cosine decay as the B4 runs (`stage2_train.lr_lambda`: per-step, down to 1% of the peak at epoch 60). The B4 runs used a 3e-4 peak with the same warm-up and schedule.
+- *Source.* The recipe shape is the standard ViT fine-tuning recipe of MAE (He et al., "Masked Autoencoders Are Scalable Vision Learners", CVPR 2022; official code, `facebookresearch/mae`: `FINETUNE.md`, `main_finetune.py`, `util/lr_sched.py`). It uses AdamW, a linear warm-up, then a half-cycle cosine decay. The learning rate is base lr × effective batch / 256, with base lr 5e-4 for ViT-B.
+- *Differences from that recipe.* At our batch of 32 that rule gives 6.25e-5. MAE also uses 5 warm-up epochs, layer-wise learning-rate decay (0.65 for ViT-B), weight decay 0.05, drop-path 0.1, and mixup / cutmix. Here the value 1e-4 is the PI's, in the same range. The warm-up stays at 1 epoch, and the rest of the training setup stays as in the B4 arm, with no layer decay or mixing. So the citation supports the recipe's form and the order of magnitude, not the exact value.
+- *A second difference from the B4 arm.* With the encoder, the ViT arm differs from the B4 arm in two ways: the encoder and the peak learning rate. A ViT − B4 difference is therefore the effect of both together, and is reported that way.
+- *No retuning.* Results are reported as they come. If a run is unstable (NaN loss, or validation QWK never above its first epoch), it is reported as it is, and the learning rate is not changed on validation.
+
+## Calibration
+
+One temperature per ViT seed, fitted on all of validation with `calibration.py` exactly as in Phase 2: logits / T, unweighted multiclass log loss, argmax unchanged. Stored in a new file, `data/calibration/stage2_vit_temperatures.json`, with each model's `val_predictions.csv` SHA-256, commit and checkpoint hash. Frozen when written and **never refitted**. Every later script stops if a model's `val_predictions.csv` hash differs from the recorded one. Validation calibration is reported cross-fitted over the same two study-level halves (seed 42), as before. The B4 temperatures stay the ones in `stage2_temperatures.json`.
+
+## Ensembles (fixed now)
+
+Each is an equal-weight average of temperature-scaled probabilities (`calibration.average_probs`), each member using its own frozen T. No weights are tuned on anything.
+
+| Ensemble | Members | Weight each |
+|---|---|---|
+| E1 | the three frozen EfficientNet-B4 nnU-Net seeds (42 / 43 / 44) = hidden-test S4 | 1/3 |
+| E2 | the three ViT seeds | 1/3 |
+| E3 | all six | 1/6 |
+
+## Validation comparisons (report only)
+
+All on the 7,286 annotated validation labels, paired bootstrap over validation studies (`bootstrap.paired_bootstrap`, 2,000 resamples, seed 42). The RSNA weighted log loss uses the corrected, official metric (`metrics.rsna_weighted_log_loss` after the 20 Dec 2026 erratum).
+
+1. **ViT seed mean vs EfficientNet-B4 nnU-Net seed mean** (dwce, Task 5 runs, hash-checked against `stage2_temperatures.json`): macro QWK, Severe AUC, and RSNA weighted log loss (raw, and temperature-scaled cross-fitted). Also reported per seed, as seed mean ± SD, with per-level QWK.
+2. **E2 vs E1 and E3 vs E1:** the same three metrics. QWK and AUC use the ensembles as defined (frozen T). The RSNA log loss is shown cross-fitted, with each member's T fitted on the other half, and also with the all-validation T, labelled optimistic, because those T were fitted on the same data.
+
+Every T and every early-stopping point comes from validation, so these validation numbers lean optimistic for every model alike. They describe the models and choose nothing.
+
+## Hidden test (needs a dated Amendment 2, signed by the PI)
+
+Following "Later models": after the ViT checkpoints and temperatures are frozen and the PI signs Amendment 2 to `rsna_hidden_test_plan.md`, two late submissions:
+
+| # | What | Role |
+|---|---|---|
+| S5 | E2: three ViT seeds, scaled probabilities averaged | exploratory, second look |
+| S6 | E3: all six models, scaled probabilities averaged | exploratory, second look |
+
+- **Rules as for S1–S4:** official Kaggle metric; a submission that returns a score is final; only an errored submission may be fixed, and only in packaging or I/O, never a frozen part; every attempt goes into the submission log; 2 submissions per day, S5 scored before S6 is sent.
+- **Reported** beside S4 (= E1; private 0.603319, public 0.515554), the S1–S3 primary mean, and the top three teams. The equivalent-place rule is the same as for S1–S4: places in the supplement only.
+- **Before Amendment 2 is signed:**
+  - **Runtime.** The S1–S4 notebook ran the frozen pipeline in an estimated 3.2 h for 716 studies, 2.8 h of it segmentation; Stage 2 for three B4 seeds took 1.7 min per 296 studies. Adding three ViT models adds an estimated 5–10 min. Kaggle's runtime limit for the competition is read from the competition page and recorded (it is still "not recorded" in the hidden-test plan), and the rehearsal is timed end to end.
+  - **Rehearsal on the 296 validation studies, not test (PI, 20 Dec 2026).** No ViT or ensemble touches the test split. Two parts, as in rules (a) and (d) of the hidden-test plan:
+    - **(a) Stage 2, exact.** From the saved Phase 1 validation bundles (Task 7 `level_stacks_m30/`, nnU-Net source), the scoring notebook's Stage 2 and submission writer must reproduce every saved `val_predictions.csv` exactly. That is the three B4 seeds and the three ViT seeds, before and after temperature scaling, and E1–E3 as averaged from them.
+    - **(d) Full GPU run, within the frozen code's own variation.** The same measures and the same 1.5 × margin as for S1–S4, fixed here before any of these runs:
+      - *Runs, all on the 296 validation studies:*
+        - **P1:** the Phase 1 validation outputs (Task 6 segmentation and crops, Task 7 bundles) with the saved validation probabilities.
+        - **F2:** a second run of the frozen train/val path (`segment_lumbardisc.py`, `make_seg_crops.py`, `make_level_stacks.py`) on the validation studies only, at the package commit, with nothing earlier attached.
+        - **H1:** the hidden-mode rehearsal.
+      - *Comparisons:* P1–F2 is the reference; P1–H1 and F2–H1 must both pass.
+      - *Measures:* the largest nnU-Net stack-centre shift; stacks with any centre shift > 0.001 mm; stacks with pixels not identical; grade (argmax) changes for each of the six models, plus E2 and E3. Each must be at most 1.5 × its P1–F2 value.
+      - *Reported beside them:* median and 99th-percentile shifts, series and slice changes, and the largest probability differences.
+      - *Labels:* the grade comparisons use the prediction files only; no label is read and no metric is computed in the rehearsal.
+    - **Before F2 runs.** Check, and record here, that the Stage 1, crop and bundle code at the package commit is unchanged since the Phase 1 validation outputs were made (git diff of those modules against the Task 6 / Task 7 commits). If it changed, the P1–F2 reference includes those code changes, and that is stated.
+    - **Code.** Restricting the train/val path to the validation studies may need a study-list option. That would be an I/O change only, made and tested before F2 runs.
+    - **If (d) fails.** The failure is reported as it is and goes to the PI, as on 19 Dec. The rule and the margin are not changed after the numbers are seen.
+  - **Notebook.** The same scoring notebook with `SUBMIT = e2 | e3`. Before predicting, it checks the hashes of all six checkpoints, both temperature files and the Objective 7 freeze file (Task 4). It is tested on the competition's example study.
+
+## Tasks
+
+1. **Code.** ViT option in `stage2_model.py` (backbone name and an optional input resize), with the backbone, the resize and the 1e-4 peak learning rate read from a new `stage2_vit` config block; `train_stage2.py` checks that a ViT run uses that block's learning rate and logs it in `run_info.json`. The default path stays the frozen B4 path, so the frozen B4 checkpoints load and predict exactly as before. `train_stage2.py` / `predict_stage2.py` / `calibrate_stage2.py` take the block by flag. There will be a new `scripts/compare_objective7.py` and an ensemble mode in the scoring notebook.
+   - **Check (local):** the existing tests pass unchanged. New unit tests run on the ViT net with `pretrained=False`, offline:
+     - output shapes `[B, 5, 3]`, with the encoder giving 384 features;
+     - the patch embedding takes 5 input channels, and the resize to 224 happens only inside the ViT encoder;
+     - missing-stack pixels are ignored (zero features + flag), and non-finite features still give finite logits;
+     - swapping the T1 stacks swaps the foramen predictions exactly;
+     - the level embedding changes the output;
+     - one training step on synthetic data runs.
+   - **Check (Kaggle, B4 untouched):** `predict_stage2.py` on the frozen B4 nnU-Net s42 checkpoint reproduces its `val_predictions.csv`. This can run in the same session as Task 2.
+2. **Smoke run on Kaggle**, like Phase 2 Task 3: 50 train / 20 validation studies, 2 epochs, nnU-Net bundles, ViT dwce seeds 42 and 43 in parallel, one per T4.
+   - **Check:**
+     - the same seed gives identical first training losses;
+     - history, `val_predictions.csv` and `run_info.json` (with the timm version) are written;
+     - every validation label is predicted;
+     - peak GPU memory fits on a T4 at batch 32;
+     - timing is projected to a full epoch and to 60 epochs. If the projection is over 3 h, the native-128 fallback is recorded here before Task 3.
+3. **Training:** ViT dwce, seeds 42 / 43 / 44 on nnU-Net bundles, two Kaggle sessions (2 seeds, then 1); the run resumes across sessions if needed, like the B4 runs.
+   - **Check:**
+     - all three runs finish (early stop or epoch 60), each with `run_info.json`;
+     - `val_predictions.csv` covers 7,286 labels with no NaN, and probabilities sum to 1;
+     - per-step losses are printed (the Phase 2 Task 3 repeat-value watch).
+4. **Freeze.**
+   - Calibrate the three ViT seeds and write `stage2_vit_temperatures.json` (cross-fitted report beside it).
+   - `predict_stage2.py` on the three ViT checkpoints must reproduce their `val_predictions.csv`. The Phase 2 B4 rehearsal matched to 1e-16.
+   - `data/objective7/freeze.json` records the six checkpoint hashes, both temperature files' hashes, the ensemble definitions and the commit. It is signed by the PI.
+   - **Check:** all of the above pass; the file is signed before any hidden-test step.
+5. **Validation comparison** (`compare_objective7.py`): the tables above.
+   - **Check:** 7,286 labels; hashes match the frozen files; the B4 seed numbers reproduce Task 5 (macro QWK 0.468 / 0.480 / 0.483); E1's validation numbers reproduce the Phase 2 exploratory 3-seed average with the corrected metric.
+6. **Hidden test:** runtime check, validation rehearsal (a) and (d) as above, Amendment 2 signed, then S5 and S6.
+   - **Check:** each submission returns a score, and it is logged.
+7. **Write-up:** a short section in a new `docs/objective7_report.md`, with the validation tables, S5 / S6 beside S4 and the top three, and the deviation. Signed by the PI.
+
+## GPU-hour estimate (whole objective)
+
+T4-hours, counted per GPU. Kaggle counts session time; a 2 × T4 session running two seeds is one session-hour per hour of wall time.
+
+| Step | T4-hours | Kaggle sessions |
+|---|---|---|
+| Task 1 B4 check + Task 2 smoke | ~0.5 | 1 (short) |
+| Task 3 training, 3 seeds | 2.5–9 (1–1.5 h per seed at B4-like stopping; 3 h each at 60 epochs) | 2 |
+| Task 4 reproduction of ViT validation predictions | ~0.3 | 1 (short) |
+| Task 6 rehearsal on validation: F2 and H1 (296 studies each, 1 T4) | ~3 | 2 |
+| Task 6 scoring runs S5 and S6 (716 studies each, run by Kaggle; counted here in case they draw on the quota) | ~7 | 2 |
+| **Total** | **~14–20** | **~8** |
+
+Calibration and the comparisons run on CPU. Kaggle's free quota is about 30 GPU-hours a week, so this fits in one to two weeks.
+
+## Protocol deviation
+
+Recorded in `protocol_deviations.md` (deviation 2): step 5 was meant to come before the step 7 test evaluation; it was deferred on 15 Dec 2026 and runs after Phase 2. It is also run on the nnU-Net arm, where step 5, which precedes step 6, implies coordinate patches.
+
+## Sign-off
+
+*Not signed.*

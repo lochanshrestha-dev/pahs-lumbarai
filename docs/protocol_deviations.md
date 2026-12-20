@@ -33,3 +33,17 @@ The Dice condition was not met: boundary surface Dice on held-out SPIDER was 0.8
 **Reporting to the IRC (decided 18 Dec 2026).** The deviation goes to the PAHS IRC in the protocol 1372 resubmission, before any PAHS data is used. Reason: PAHS will use the nnU-Net pathway, the arm that the triggered rule concerns, so the IRC should approve that pathway knowing the rule was not followed. Proposed text for the resubmission:
 
 > *Deviation from a pre-specified decision rule.* The protocol (Section 8) states that stage 1b switches to a SPINEPS-style segmenter if QWK at boundary-adjacent disc levels is at least 0.05 lower than at other levels. On the public RSNA validation set, the drop at L1–L2 and L5–S1 was 0.090 (95% CI 0.035 to 0.157), and 0.106 (0.042 to 0.182) on its test set, so the rule was triggered. We kept the nnU-Net localizer. The same drop appeared without any segmentation (coordinate crops: 0.060 on validation, 0.090 on test), and the extra drop with nnU-Net was not clearly different from zero (0.029, CI −0.029 to 0.080; on test 0.017, −0.033 to 0.060). The levels counted as boundary-adjacent were defined after per-level validation results had been seen. The nnU-Net pathway scores 0.056 lower in macro QWK than coordinate crops on the RSNA test set (95% CI 0.032 to 0.077), which we report as a main limitation; no deployment recommendation is made, and PAHS results will be reported with this limitation.
+
+## 2. ViT branch and benchmark ensembles run after the test evaluation (PI, 15 and 20 Dec 2026)
+
+**Protocol (Section 5).** Step 5, "Train the ViT branch on the best loss from step 4, then build the benchmark ensembles", comes before step 6 (the segmentation patches) and step 7 (the single test evaluation).
+
+**Deviation.**
+- **Timing.** Step 5 was deferred on 15 Dec 2026 (Phase 2 plan, PI decisions) until after the test evaluation, and runs after Phase 2 as Objective 7 (`objective7_plan.md`, from 20 Dec 2026).
+- **Arm.** It runs on the nnU-Net bundles (the Phase 2 Task 5 arm) instead of the coordinate patches that step 5's place before step 6 implies (PI, 20 Dec 2026).
+
+**Reason.** The ViT and the ensembles are a benchmark only (Section 4.4) and no Phase 2 decision depended on them, so the main result came first. The nnU-Net arm is the pathway used at PAHS and the one submitted to the RSNA hidden test (S1–S4), so the benchmark is measured on that arm.
+
+**Consequence.** The ViT and the ensembles are never evaluated on our 296-study test split, which was used once in Phase 2 Task 6 and stays closed. Their results are validation results, plus late submissions on the RSNA hidden test under a dated amendment to `rsna_hidden_test_plan.md`. Section 6.2's "loss and ensemble ablations" are therefore reported on validation and on the hidden test, not on our test split.
+
+**Reporting.** The paper states that step 5 ran after the test evaluation, on the nnU-Net arm, and that its results don't enter the H1 / H2 analysis.
