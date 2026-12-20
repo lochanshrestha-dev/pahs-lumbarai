@@ -175,6 +175,25 @@ def test_rsna_weighted_log_loss_by_hand():
     assert abs(rsna_weighted_log_loss(df2)["spinal"] - spinal) < 1e-9
 
 
+def test_rsna_any_severe_weight_is_max_sample_weight():
+    """Official metric: a study's any-severe-spinal weight is the largest sample weight
+    among its canal labels, so a study whose worst canal grade is Moderate gets 2
+    (erratum, 20 Dec 2026; it used to get 1)."""
+    y = np.full((3, 25), -1)
+    p = np.full((3, 25, 3), 1 / 3)
+    c34 = LABEL_COLS.index("spinal_canal_stenosis_l3_l4")
+    c45 = LABEL_COLS.index("spinal_canal_stenosis_l4_l5")
+    y[0, c34], y[0, c45] = 0, 0          # worst Normal/Mild -> weight 1
+    y[1, c34], y[1, c45] = 0, 1          # worst Moderate    -> weight 2
+    y[2, c34], y[2, c45] = 1, 2          # Severe            -> weight 4
+    p[0, c34], p[0, c45] = [0.9, 0.05, 0.05], [0.7, 0.2, 0.1]
+    p[1, c34], p[1, c45] = [0.6, 0.2, 0.2], [0.3, 0.4, 0.3]
+    p[2, c34], p[2, c45] = [0.2, 0.6, 0.2], [0.1, 0.3, 0.6]
+    r = rsna_weighted_log_loss(to_long([1, 2, 3], y, p))
+    want = -(1 * math.log(1 - 0.1) + 2 * math.log(1 - 0.3) + 4 * math.log(0.6)) / 7
+    assert abs(r["any_severe_spinal"] - want) < 1e-9
+
+
 # ---------------------------------------------------------------- training (Task 3)
 def test_gpu_augment_no_flip_and_masking():
     from pahs_lumbarai.stage2_train import gpu_augment

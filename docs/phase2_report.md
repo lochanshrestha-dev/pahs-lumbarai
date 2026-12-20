@@ -2,6 +2,8 @@
 
 **Signed off by the PI, 18 December 2026.**
 
+*Erratum, 20 December 2026:* every RSNA weighted log loss in this report was computed with one term weighted differently from Kaggle's official metric, and came out low. Corrected values are in [Erratum (20 Dec 2026)](#erratum-20-dec-2026-rsna-weighted-log-loss) at the end; the signed text below is left as it was. QWK, AUC, H1 / H2, every Section 8 result and the temperatures are unchanged.
+
 Public data only (RSNA LumbarDISC). No PAHS data was used. Every run was on free Kaggle GPUs (2× T4) or CPUs and wrote `run_info.json` with its config, seed, commit and split-manifest hash. The plan is in `phase2_plan.md` and the deviations are in `protocol_deviations.md`.
 
 **Summary.**
@@ -251,6 +253,46 @@ The gain does not come from LumbarNet-25's weaker channel use.
 - The ViT branch and ensembles, and the "cropping vs localization" analysis (protocol 6.2).
 - Any further use of the RSNA test set. It may not inform any choice from now on.
 - **IRC:** deviation 1 is reported to the IRC in the protocol 1372 resubmission, before any PAHS data is used (decided 18 Dec 2026; wording in `protocol_deviations.md`).
+
+## Erratum (20 Dec 2026): RSNA weighted log loss
+
+**What was wrong.** `metrics.rsna_weighted_log_loss` weighted each study in the "any severe spinal" term 4 if any canal level was Severe, else 1. Kaggle's official metric (notebook `metric/rsna-lumbar-metric-71549`) uses the largest sample weight among the study's canal labels: 4 if any level is Severe, **2 if the worst is Moderate**, else 1. So studies whose worst canal grade is Moderate were weighted 1 instead of 2, and every RSNA log loss we reported was too low. The spinal, foraminal and subarticular terms were already identical to the official code. It was found on 19 Dec 2026, when our metric was checked against the official code for the hidden-test submissions (`docs/rsna_hidden_test_plan.md`). The Kaggle hidden-test scores are unaffected, because Kaggle scores them with its own code.
+
+**Fix.** `metrics.rsna_weighted_log_loss` and the copy of the term in `scripts/post_test_extras.py` now use the official weight; new test `test_rsna_any_severe_weight_is_max_sample_weight`. On the 14 validation cases of `scripts/check_official_metric.py` (both arms, three seeds, raw and scaled, plus the scaled 3-seed averages), ours now equals the official score in 13. The 14th (nnU-Net s43 raw) is off by 0.00003, from where near-zero probabilities are clipped (1e-15 for ours, machine epsilon for sklearn); this was left as it is (`outputs/hidden_test_metric_check/metric_check_erratum_2026-12-20.csv`).
+
+**What was rerun.** Only saved predictions were rescored; no model was run, and no choice depends on these numbers. Calibration (`calibrate_stage2.py`), Task 4 (`compare_losses.py`), Task 5 (`compare_localizer.py`, with the PI's verdicts), the test evaluation (`eval_final.py --partition test`, with both LumbarNet-25 ablations) and the post-test extras (`post_test_extras.py`), all into `outputs/erratum_2026-12-20/`. Every check in every script passed. `diff_tables.py` there compares every column of every table with the original.
+
+**What is unchanged (checked by rerunning, not assumed).**
+- **Temperatures:** refitted on validation, they equal the frozen values (largest difference 7e-11, the same as the Kaggle refit). They were fitted on unweighted log loss, which this term doesn't enter.
+- **Frozen files:** `stage2_temperatures.json`, `freeze.json`, `lumbarnet25_temperature.json`, the fallback priors, the original calibration tables and the split manifest have the same SHA-256 before and after (`frozen_sha256_before.txt` / `_after.txt`). Corrected tables are new files beside the originals, suffix `_erratum_2026-12-20` (`data/calibration/calibration_report_erratum_2026-12-20.csv`; under `outputs/` for test, Task 4 and Task 5).
+- **Test evaluation:** `summary.json` is identical, so H1 and H2 (both arms), the localization gap and the boundary drop are unchanged. Every table except `calibration.csv` (the RSNA columns only) is identical: macro QWK, AUCs, sensitivities, thresholds, L4–L5 false-positive rate, CIs and paired differences.
+- **Section 8 on validation:** Task 4 rule (neither CORN nor CORAL qualifies; dwce kept), Task 5 gap (−0.075) and boundary rule (0.090, triggered) unchanged. In Task 4 one value differs in the 6th decimal (CORAL Moderate-or-worse AUC, 2e-6). That metric's code didn't change; the original table was computed on Kaggle with sklearn 1.6.1 and this one with sklearn 1.9.1.
+- Unweighted log loss, Brier, reliability tables, pooled QWK and AC1: unchanged.
+
+**Corrected values, validation** (Task 5 section above; `calibration_report_erratum_2026-12-20.csv`):
+
+| RSNA weighted log loss | Raw, as reported | Raw, corrected | Cross-fitted, as reported | Cross-fitted, corrected |
+|---|---|---|---|---|
+| Coordinate s42 / s43 / s44 | 0.895 / 1.133 / 1.256 | 0.948 / 1.161 / 1.291 | 0.510 / 0.524 / 0.506 | 0.524 / 0.529 / 0.513 |
+| nnU-Net s42 / s43 / s44 | 0.843 / 1.120 / 0.763 | 0.859 / 1.172 / 0.781 | 0.558 / 0.537 / 0.544 | 0.562 / 0.548 / 0.550 |
+| 3-seed average, coordinate (exploratory) | 0.676 | 0.699 | 0.483 | 0.492 |
+| 3-seed average, nnU-Net (exploratory) | 0.601 | 0.616 | 0.510 | 0.517 |
+
+The Task 5 line "falls from 0.76–1.26 to 0.51–0.56" becomes **"falls from 0.78–1.29 to 0.51–0.56"**. The constant class-frequency reference in the 17 Dec calibration decision (per-condition validation frequencies) goes from 1.12 to **1.08**.
+
+**Corrected values, test** (Calibration section above; 95% CIs from the same 2,000 patient-level resamples):
+
+| RSNA weighted log loss | Raw, as reported | Raw, corrected | Scaled, as reported | Scaled, corrected |
+|---|---|---|---|---|
+| LumbarNet-25 | 0.708 (0.680–0.734) | **0.717** (0.689–0.743) | 0.700 (0.669–0.730) | **0.713** (0.680–0.744) |
+| Coordinate arm | 1.179 (1.065–1.299) | **1.228** (1.110–1.360) | 0.534 (0.497–0.573) | **0.545** (0.508–0.584) |
+| nnU-Net arm | 0.967 (0.883–1.058) | **1.014** (0.919–1.118) | 0.559 (0.523–0.598) | **0.570** (0.533–0.609) |
+| Coordinate − LumbarNet-25 | +0.471 (+0.368 to +0.580) | **+0.512** (+0.401 to +0.630), worse | −0.166 (−0.197 to −0.136) | **−0.168** (−0.198 to −0.136), better |
+| nnU-Net − LumbarNet-25 | +0.259 (+0.187 to +0.337) | **+0.297** (+0.215 to +0.387), worse | −0.140 (−0.169 to −0.110) | **−0.142** (−0.172 to −0.111), better |
+| LumbarNet-25 T2 + T1 / T2-only (ablations) | 0.690 / 0.669 | 0.700 / 0.676 | – | – |
+| 3-seed average, coordinate / nnU-Net (exploratory) | – | – | 0.493 / 0.516 | **0.502 / 0.525** |
+
+**What this changes in the conclusions.** Nothing. Raw against raw, both arms are still worse than LumbarNet-25 (by a little more). Scaled against scaled, both are still better, and every CI for those differences still excludes zero. One secondary number does change: for LumbarNet-25 itself, temperature scaling improved the RSNA log loss by −0.008 (CI −0.013 to −0.003); corrected it is −0.004 (−0.009 to +0.002), so its CI now includes zero. The report says only that scaling "barely changes" LumbarNet-25, which still holds. The leaderboard remark stands: our RSNA log losses were never comparable in value with the leaderboard, and are not now.
 
 ## References
 

@@ -315,8 +315,14 @@ def rsna_weighted_log_loss(df: pd.DataFrame) -> dict:
     Mean of four terms: weighted log loss (weights 1/2/4 by true grade, probabilities
     renormalised per row) for spinal, foraminal and subarticular outputs, and for
     "any severe spinal" per study (prediction = max P(Severe) over its annotated
-    canal levels, label = any of them Severe, weight 4 if Severe else 1). Studies
-    with no annotated canal level are left out of the last term. LumbarDISC test
+    canal levels, label = any of them Severe, weight = the largest sample weight among
+    its annotated canal levels: 4 if any is Severe, 2 if the worst is Moderate, else 1,
+    as in Kaggle's official metric). Studies with no annotated canal level are left
+    out of the last term.
+
+    Erratum (20 Dec 2026): until then the last term weighted each study 4 if Severe
+    else 1, so studies whose worst canal grade is Moderate got 1 instead of 2 and the
+    score came out low by 0.004-0.014 (temperature-scaled) on validation. LumbarDISC test
     studies come from the competition's train.csv, so this is comparable in kind,
     not in value, with the leaderboard.
     """
@@ -329,12 +335,12 @@ def rsna_weighted_log_loss(df: pd.DataFrame) -> dict:
         m = cond.isin(conds).to_numpy()
         out[g] = _weighted_ll(y[m], probs[m], RSNA_SAMPLE_WEIGHTS[y[m]]) if m.any() else np.nan
     sp = df[cond == "spinal_canal_stenosis"]
-    per = sp.groupby("study_id").agg(label=("true_label", lambda v: int((v == 2).any())),
-                                     p=("prob_severe", "max"))
+    per = sp.assign(w=RSNA_SAMPLE_WEIGHTS[sp.true_label.to_numpy(int)]).groupby("study_id").agg(
+        label=("true_label", lambda v: int((v == 2).any())), p=("prob_severe", "max"), w=("w", "max"))
     if len(per):
         lab = per.label.to_numpy()
         pb = np.clip(per.p.to_numpy(float), _EPS, 1 - _EPS)
-        w = np.where(lab == 1, 4.0, 1.0)
+        w = per.w.to_numpy(float)
         out["any_severe_spinal"] = float(-(w * (lab * np.log(pb) + (1 - lab) * np.log(1 - pb))).sum() / w.sum())
     else:
         out["any_severe_spinal"] = np.nan

@@ -108,10 +108,11 @@ class Scorer:
             m = np.isin(self.cond, c)
             wy = RSNA_SAMPLE_WEIGHTS[y[m]]
             terms.append(W[:, m] @ (wy * lt[m]) / (W[:, m] @ wy))
-        sp = pd.DataFrame({"s": self.srow[self.sp], "lab": y[self.sp] == 2, "p": prob[self.sp, 2]})
-        per = sp.groupby("s").agg(lab=("lab", "max"), p=("p", "max"))
+        sp = pd.DataFrame({"s": self.srow[self.sp], "lab": y[self.sp] == 2, "p": prob[self.sp, 2],
+                           "w": RSNA_SAMPLE_WEIGHTS[y[self.sp]]})
+        per = sp.groupby("s").agg(lab=("lab", "max"), p=("p", "max"), w=("w", "max"))
         lab, pb = per.lab.to_numpy(float), np.clip(per.p.to_numpy(float), _EPS, 1 - _EPS)
-        ws = np.where(lab == 1, 4.0, 1.0)
+        ws = per.w.to_numpy(float)       # official metric: largest sample weight (erratum, 20 Dec 2026)
         ll = -(lab * np.log(pb) + (1 - lab) * np.log(1 - pb))
         Cs = C[:, per.index.to_numpy()]
         terms.append(Cs @ (ws * ll) / (Cs @ ws))
