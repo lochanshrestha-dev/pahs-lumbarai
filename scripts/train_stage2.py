@@ -134,7 +134,7 @@ def main():
     print(f"{name}: {device} {torch.cuda.get_device_name(device) if device.type == 'cuda' else ''}; "
           f"train {len(tr)} items, val {len(va)} items; class weights {np.round(cw_np, 3)}", flush=True)
 
-    checks = []
+    checks, timing = [], {}
     if args.smoke:                                  # same seed twice -> same losses
         runs = []
         for _ in range(2):
@@ -218,13 +218,28 @@ def main():
         if len(h):
             s_tr, s_va = float(h.s_train.mean()), float((h.s_epoch - h.s_train).mean())
             full = s_tr * n_full[0] / len(tr) + s_va * n_full[1] / len(va)
+            # epoch 0 carries start-up costs (cuDNN autotune off, worker start); epoch 1 alone too
+            s_tr1, s_va1 = float(h.s_train.iloc[-1]), float(h.s_epoch.iloc[-1] - h.s_train.iloc[-1])
+            full1 = s_tr1 * n_full[0] / len(tr) + s_va1 * n_full[1] / len(va)
+            timing = dict(min_per_full_epoch_mean=full / 60, min_per_full_epoch_last=full1 / 60,
+                          h_for_max_epochs_mean=full * int(sc["max_epochs"]) / 3600,
+                          h_for_max_epochs_last=full1 * int(sc["max_epochs"]) / 3600)
             print(f"\n  timing: {s_tr:.1f} s train + {s_va:.1f} s validation per smoke epoch "
-                  f"-> about {full / 60:.1f} min per full epoch on this GPU", flush=True)
+                  f"-> about {full / 60:.1f} min per full epoch on this GPU "
+                  f"({full1 / 60:.1f} min from the last epoch alone); "
+                  f"{int(sc['max_epochs'])} epochs about {timing['h_for_max_epochs_mean']:.2f} h "
+                  f"({timing['h_for_max_epochs_last']:.2f} h)", flush=True)
+        if device.type == "cuda":
+            peak = torch.cuda.max_memory_allocated(device) / 2**30
+            total = torch.cuda.get_device_properties(device).total_memory / 2**30
+            timing["peak_gpu_gib"], timing["gpu_total_gib"] = peak, total
+            checks.append((f"Peak GPU memory at batch {sc['batch_size']} fits on this GPU", peak < 0.9 * total,
+                           f"{peak:.1f} of {total:.1f} GiB"))
     log_run(out, cfg, seed=args.seed, manifest_path=manifest_path,
             extra=dict(loss=args.loss, source=args.source, arch=args.arch, backbone=sc["backbone"],
                        input_size=sc["input_size"], lr=float(sc["lr"]), smoke=args.smoke, task7_dir=str(t7),
                        n_train_items=len(tr), n_val_items=len(va), class_weights=cw_np.tolist(),
-                       best=stop.state(), finished=bool(finished), hours=clock() / 3600,
+                       best=stop.state(), finished=bool(finished), hours=clock() / 3600, timing=timing,
                        checks=[dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]))
     if checks:
         print("\n" + "=" * 70 + f"\nPHASE 2 TASK 3 CHECKS ({name})\n" + "=" * 70)

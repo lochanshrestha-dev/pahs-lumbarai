@@ -202,3 +202,13 @@ def test_train_script_vit_smoke_on_synthetic(tmp_path):
     cfg_f.write_text(yaml.safe_dump(cfg))
     r = subprocess.run(args, capture_output=True, text=True, cwd=tmp_path, env=env)
     assert r.returncode != 0 and "is not" in r.stderr
+
+
+def test_parallel_runner_names_match_train_script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("launcher", ROOT / "scripts/run_stage2_parallel.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.run_name("dwce:42", "nnunet", False) == run_label("nnunet", "dwce", 42) == "nnunet_dwce_s42"
+    assert m.run_name("dwce:42", "nnunet", False, "vit") == run_label("nnunet", "dwce", 42, "vit")
+    assert m.run_name("dwce:43", "nnunet", True, "vit") == "smoke_nnunet_vit_dwce_s43"

@@ -4,6 +4,7 @@ GPUs in turn, and each GPU works through its queue one run after another.
 
     python scripts/run_stage2_parallel.py --runs dwce:42 dwce:43 dwce:44 ce_ord:42 ... [--source coords]
     python scripts/run_stage2_parallel.py --runs dwce:42 coral:43 --smoke
+    python scripts/run_stage2_parallel.py --arch vit --source nnunet --runs dwce:42 dwce:43   # Objective 7
 
 Each run is scripts/train_stage2.py in its own process with CUDA_VISIBLE_DEVICES
 set to its GPU, logging to out_dir/stage2/logs/<run>.log. A run gets whatever is
@@ -27,9 +28,10 @@ def queues(runs: list, n_gpu: int) -> list:
     return [runs[g::n_gpu] for g in range(n_gpu)]
 
 
-def run_name(spec: str, source: str, smoke: bool) -> str:
+def run_name(spec: str, source: str, smoke: bool, arch: str = "b4") -> str:
     loss, seed = spec.split(":")
-    return f"{'smoke_' if smoke else ''}{source}_{loss}_s{seed}"
+    mid = "" if arch == "b4" else f"{arch}_"
+    return f"{'smoke_' if smoke else ''}{source}_{mid}{loss}_s{seed}"
 
 
 def main():
@@ -38,6 +40,7 @@ def main():
     ap.add_argument("--runs", nargs="+", required=True, help="loss:seed, dealt to the GPUs in turn")
     ap.add_argument("--source", default="coords")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--arch", default="b4", choices=("b4", "vit"))
     ap.add_argument("--hours", type=float, default=11.0, help="session budget, shared by each GPU's queue")
     args = ap.parse_args()
     sys.path.insert(0, str(ROOT / "src"))
@@ -57,10 +60,10 @@ def main():
     def worker(gpu: int, specs: list):
         for spec in specs:
             loss, seed = spec.split(":")
-            name = run_name(spec, args.source, args.smoke)
+            name = run_name(spec, args.source, args.smoke, args.arch)
             left = args.hours - (time.time() - t0) / 3600
             cmd = [sys.executable, str(ROOT / "scripts/train_stage2.py"), "--config", args.config,
-                   "--loss", loss, "--seed", seed, "--source", args.source, "--hours", f"{left:.3f}"]
+                   "--loss", loss, "--seed", seed, "--source", args.source, "--arch", args.arch, "--hours", f"{left:.3f}"]
             if args.smoke:
                 cmd.append("--smoke")
             env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)}
@@ -78,7 +81,7 @@ def main():
     for t in threads:
         t.join()
     for spec in args.runs:
-        name = run_name(spec, args.source, args.smoke)
+        name = run_name(spec, args.source, args.smoke, args.arch)
         lines = [l for l in (logs / f"{name}.log").read_text().splitlines()
                  if "Warning" not in l and "warn(" not in l]
         print(f"\n===== {name} (exit {exits.get(name)}) =====")
