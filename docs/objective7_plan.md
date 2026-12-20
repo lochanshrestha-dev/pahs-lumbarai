@@ -79,6 +79,7 @@ Following "Later models": after the ViT checkpoints and temperatures are frozen 
 | S5 | E2: three ViT seeds, scaled probabilities averaged | exploratory, second look |
 | S6 | E3: all six models, scaled probabilities averaged | exploratory, second look |
 
+- **Submitted regardless of validation.** S5 and S6 are submitted whatever the validation comparison shows. The only exception is a ViT seed that meets the instability rule (NaN loss, or validation QWK never above its first epoch; see the learning rate under "Everything else"): that seed is reported as failed, and E2 and E3 are not submitted.
 - **Rules as for S1–S4:** official Kaggle metric; a submission that returns a score is final; only an errored submission may be fixed, and only in packaging or I/O, never a frozen part; every attempt goes into the submission log; 2 submissions per day, S5 scored before S6 is sent.
 - **Reported** beside S4 (= E1; private 0.603319, public 0.515554), the S1–S3 primary mean, and the top three teams. The equivalent-place rule is the same as for S1–S4: places in the supplement only.
 - **Before Amendment 2 is signed:**
