@@ -1,6 +1,6 @@
 # Objective 7 plan: ViT branch and benchmark ensembles
 
-**Status: DRAFT, 20 December 2026. Not signed. Nothing is trained until the PI signs this plan.**
+**Status: SIGNED by the PI, 20 December 2026 (plan as committed at 8829908). Any later change is a new, dated amendment.**
 
 It follows protocol v5 Section 4.4 (ensembles are a benchmark, not for deployment), Section 5 step 5 (ViT branch and ensembles), Section 8, and the "Later models" rule in `rsna_hidden_test_plan.md`. The PI's decisions of 20 Dec 2026 are taken as given, including the three made after the first draft (rehearsal on validation, the 128 px fallback, the ViT learning rate). The remaining **[proposed]** items are Claude's proposals within those decisions. As in Phases 1 and 2, every task ends with a check that must pass before the next one starts.
 
@@ -155,4 +155,4 @@ Recorded in `protocol_deviations.md` (deviation 2): step 5 was meant to come bef
 
 ## Sign-off
 
-*Not signed.*
+Signed off by the PI, Dr. Lochan Shrestha, 20 December 2026. Plan as committed at 8829908; any later change is a new, dated amendment.
