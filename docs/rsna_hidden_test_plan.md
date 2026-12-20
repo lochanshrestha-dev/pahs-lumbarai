@@ -228,6 +228,31 @@ The scripts it runs add their own stops: the nnU-Net model hashes, the signed fr
 | 20 Dec 2026 (sent 01:34 UTC, scored by 05:40 UTC) | S3 (s44) | e733fbd (notebook as 50cdbcf) | `kaggle-hidden-test-submit` v3 | complete | 0.554025 | 0.648926 |
 | 20 Dec 2026 (sent 05:55 UTC, scored by 20 Dec) | S4 (avg, exploratory) | e733fbd (notebook as 7db085a) | `kaggle-hidden-test-submit` v4 | complete | 0.515554 | 0.603319 |
 
+## Hidden-test results (20 Dec 2026)
+
+All four submissions scored, none returned an error, and no resubmission was needed. The score is the RSNA weighted log loss from Kaggle's official code (lower is better), on 444 private and 272 public studies.
+
+| # | Submission | Private | Public |
+|---|---|---|---|
+| S1 | seed 42, frozen T | 0.663884 | 0.560774 |
+| S2 | seed 43, frozen T | 0.647077 | 0.561134 |
+| S3 | seed 44, frozen T | 0.648926 | 0.554025 |
+| **Primary** | **mean of S1–S3 ± SD** | **0.6533 ± 0.0092** | 0.5586 ± 0.0040 |
+| S4 | 3-seed average of the scaled probabilities (**exploratory**) | 0.603319 | 0.515554 |
+
+SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed variation only, not sampling uncertainty: no CI is possible because the labels never reach us.
+
+- **Primary result:** 0.653 on the private studies. The top three teams scored 0.389–0.391.
+- **S4 is exploratory.** It was fixed in Amendment 1 as such and is not the headline result. It is 0.050 lower than the primary on the private studies and 0.043 lower on the public studies, the same direction as the 3-seed average on validation.
+- **Public vs private.** For every submission, the private score is worse than the public one by 0.086–0.103 (S4 0.088). That is typical for teams at our level. The 400 teams with private scores from 0.60 to 0.70 (the band used in the 19 Dec comparison) have a median increase of 0.089 (IQR 0.085–0.094), and 14 of them have 0.103 or more. The wider band, the 523 teams above 0.55 and below 0.75, gives the same median, 0.089 (IQR 0.082–0.094). The top 20 have increases of 0.046–0.073 (median 0.055). Kaggle's rank-0 `sample_submission.csv` baseline row is left out of all these counts. Our model and plan were fixed before any score was seen, so the public score played no part in any choice. The teams chose their final submissions with public-leaderboard feedback (see Caveats).
+- **Equivalent places — SUPPLEMENT ONLY, not for the abstract or main text.** Late submissions are not ranked by Kaggle. The places below are where each score would fall on the saved leaderboards (private `private_full_2026-12-19.csv`, public `public_full_2026-12-18.csv`; 1,874 teams each, leaving out Kaggle's rank-0 `sample_submission.csv` baseline row, which scores worse than every submission of ours, so the places are the same either way), counting the teams with a strictly lower score, plus one:
+
+  | | Private place | Public place |
+  |---|---|---|
+  | Primary (mean of S1–S3) | 844 | 845 |
+  | S1 / S2 / S3 | 917 / 836 / 838 | 847 / 847 / 843 |
+  | S4 (exploratory) | 818 | 735 |
+
 ## Sign-off
 
 **Signed off by the PI, Dr. Lochan Shrestha, 19 December 2026.** Code: package commit e733fbd (wheels bundle `b8a74239…a09d`), scoring notebook as in f038a90. Plan: as committed with this sign-off. Any later change is a new, dated amendment.
