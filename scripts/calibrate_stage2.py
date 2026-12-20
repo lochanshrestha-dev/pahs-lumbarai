@@ -62,6 +62,13 @@ def reliability(df, model, setting):
     return t
 
 
+def arm_key(info: dict) -> str:
+    """<source>_<loss> as in Phase 2; ViT runs (Objective 7) are <source>_vit_<loss>, so
+    their seed average never mixes with the EfficientNet-B4 seeds."""
+    arch = info.get("arch", "b4")
+    return f"{info.get('source')}_{info.get('loss')}" if arch == "b4" else f"{info.get('source')}_{arch}_{info.get('loss')}"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/phase1.yaml")
@@ -108,10 +115,10 @@ def main():
             val_predictions_sha256=file_sha256(vp_path), fitted_on="all validation labels",
             objective="unweighted multiclass log loss")
         for setting, d in (("raw", df), ("cross-fitted", cf)):
-            report.append(dict(model=name, arm=f"{info.get('source')}_{info.get('loss')}", seed=info.get("seed"),
+            report.append(dict(model=name, arm=arm_key(info), seed=info.get("seed"),
                                setting=setting, exploratory=False, **scores(d)))
             rel.append(reliability(d, name, setting))
-        by_arm.setdefault(f"{info.get('source')}_{info.get('loss')}", []).append(df)
+        by_arm.setdefault(arm_key(info), []).append(df)
 
     ens = {}
     for arm, dfs in by_arm.items():

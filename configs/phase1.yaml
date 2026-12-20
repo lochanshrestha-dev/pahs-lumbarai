@@ -133,3 +133,10 @@ stage2:
   workers: 2                  # DataLoader workers per run (two runs share Kaggle's 4 CPUs)
   seeds: [42, 43, 44]
   losses: [dwce, corn, coral, ce_ord]
+
+# Objective 7 (plan signed by the PI, 20 Dec 2026): ViT encoders, --arch vit. Every other
+# Stage 2 setting is taken from the stage2 block above, unchanged.
+stage2_vit:
+  backbone: vit_small_patch16_224.augreg_in21k_ft_in1k   # ViT-S/16, ImageNet-21k -> 1k (AugReg)
+  input_size: 224             # 128 x 128 stacks resized to 224 inside the encoder; null = native 128 (fallback on smoke timing only)
+  lr: 6.25e-5                 # MAE linear-scaling rule: 5e-4 x batch 32 / 256

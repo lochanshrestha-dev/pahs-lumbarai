@@ -12,3 +12,4 @@ data/*
 !data/calibration/
 !data/final_eval/
 !data/leaderboard/
+.venv/

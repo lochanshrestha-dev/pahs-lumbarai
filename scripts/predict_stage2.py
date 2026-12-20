@@ -15,6 +15,10 @@ probabilities within PROB_TOL, macro QWK within QWK_TOL). This is the rehearsal.
 test: refused unless data/final_eval/freeze.json is signed off by the PI, and each
 checkpoint and val_predictions.csv has the SHA-256 recorded there. No metric is
 computed or printed, only counts; scripts/eval_final.py does the scoring.
+
+--arch vit (Objective 7): the three ViT seeds of the nnU-Net arm, validation only.
+The test split stays closed to them (plan signed 20 Dec 2026): --partition test with
+--arch vit stops before anything is read.
 """
 import argparse
 import sys
@@ -62,8 +66,11 @@ def main():
     ap.add_argument("--loss", default="dwce")
     ap.add_argument("--freeze", default=str(ROOT / "data/final_eval/freeze.json"))
     ap.add_argument("--search", nargs="*", default=None, help="folders holding stage2/<run> (default /kaggle/input)")
+    ap.add_argument("--arch", default="b4", choices=("b4", "vit"))
     args = ap.parse_args()
     test = args.partition == "test"
+    if test and args.arch != "b4":
+        sys.exit("Objective 7: no ViT model is run on the test split (plan signed 20 Dec 2026)")
     fz = None
     if test:                                   # before anything from test is touched
         fz = load_freeze(args.freeze)
@@ -71,17 +78,19 @@ def main():
 
     import torch
 
-    from pahs_lumbarai.stage2_model import Stage2Net
+    from pahs_lumbarai.stage2_model import model_from, run_label, settings
     from pahs_lumbarai.stage2_train import collate, items_to_long, predict
     cfg = load_config(args.config)
-    sc = cfg["stage2"]
+    sc = settings(cfg, args.arch)
     out_dir = Path(cfg["paths"]["out_dir"])
     roots = args.search if args.search is not None else [cfg["nnunet"].get("inputs_dir", "/kaggle/input"), out_dir]
     manifest_path = ROOT / cfg["split"]["manifest"]
     sha = file_sha256(manifest_path)
     if test and fz["split_sha256"] != sha:
         sys.exit("split manifest differs from the frozen one")
-    names = [(a, run_name(a, args.loss, int(s))) for a in ARMS for s in sc["seeds"]]
+    arms = ARMS if args.arch == "b4" else ("nnunet",)
+    names = [(a, run_label(a, args.loss, int(s), args.arch)) for a in arms for s in sc["seeds"]]
+    assert args.arch != "b4" or all(n == run_name(a, args.loss, int(n.rsplit("_s", 1)[1])) for a, n in names)
     runs = {}
     for _, n in names:
         h, info = find_run(roots, n)
@@ -110,8 +119,7 @@ def main():
         items = build_items(bundles, labels, manifest, args.partition, arm, allow_test=test)
         dl = torch.utils.data.DataLoader(BundleDataset(items, arm, t7 / "stacks"), batch_size=64, shuffle=False,
                                          num_workers=int(sc["workers"]), collate_fn=collate)
-        model = Stage2Net(args.loss, backbone=sc["backbone"], pretrained=False, level_dim=int(sc["level_dim"]),
-                          hidden=int(sc["hidden"]), drop=float(sc["dropout"])).to(device)
+        model = model_from(sc, args.loss, pretrained=False).to(device)
         model.load_state_dict(torch.load(h / "best.pt", map_location=device, weights_only=True))
         probs, _ = predict(model, dl, args.loss, device)
         df = validate_long(items_to_long(items, probs))
@@ -126,7 +134,7 @@ def main():
             c = compare(df, pd.read_csv(h / "val_predictions.csv"))
             checks.append((f"{n}: reproduces the saved validation predictions", c["ok"], c["detail"]))
         log_run(out, cfg, seed=int(n.rsplit("_s", 1)[1]), manifest_path=manifest_path,
-                extra=dict(run=n, source=arm, loss=args.loss, partition=args.partition, device=str(device),
+                extra=dict(run=n, source=arm, arch=args.arch, loss=args.loss, partition=args.partition, device=str(device),
                            checkpoint_sha256=ck, val_predictions_sha256=vp, bundles=str(t7),
                            predictions_sha256=file_sha256(out / "predictions.csv")))
         print(f"  {n}: {len(df)} labels predicted", flush=True)

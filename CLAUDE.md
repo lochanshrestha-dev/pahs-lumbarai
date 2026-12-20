@@ -33,7 +33,15 @@ The notebook's clone cell must `%cd /kaggle/working` before deleting the repo fo
 
 If the Kaggle CLI is set up locally (`kaggle kernels push` / `kaggle kernels output`), use it to run notebooks and read outputs yourself, and don't ask the PI to paste results.
 
-Local check: `python -m pytest -q` (synthetic data, no downloads). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
+Local check: `.venv/bin/python -m pytest -q` (synthetic data, no downloads; 236 passed, 1 skipped (nnunetv2 not installed) on 20 Dec 2026). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
+
+Local test environment (project `.venv`, gitignored), set up 20 Dec 2026:
+```
+/opt/homebrew/bin/python3.11 -m venv .venv
+.venv/bin/pip install -r requirements-test-local.txt
+.venv/bin/python -m pytest -q
+```
+`requirements-test-local.txt` is the exact `pip freeze` (Python 3.11.15, macOS arm64): torch==2.16.0, timm==1.0.32, numpy==2.4.6, pandas==3.1.2, scipy==1.17.1, scikit-learn==1.9.1, SimpleITK==2.6.0. Don't use the system `python3` (3.9): 7 tests fail there before any change, because scripts use `X | None` hints that need 3.10+. Kaggle runs 3.11+. This environment is for local tests only; Kaggle notebooks use the Kaggle image.
 
 ## Status (15 Dec 2026): Phase 1 complete
 

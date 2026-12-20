@@ -3,6 +3,12 @@
 
     python scripts/train_stage2.py --loss dwce --seed 42 --source coords
     python scripts/train_stage2.py --smoke --loss dwce --seed 42     # Task 3 check
+    python scripts/train_stage2.py --arch vit --loss dwce --seed 42 --source nnunet   # Objective 7
+
+--arch vit (Objective 7, plan signed 20 Dec 2026): ViT encoders from the stage2_vit
+config block (backbone, input_size, lr); every other setting from stage2, unchanged.
+The peak lr must equal MAE's linear-scaling rule at the batch size (5e-4 x batch / 256),
+or the run stops. Run folders are <source>_vit_<loss>_s<seed>; b4 keeps the Phase 2 names.
 
 Inputs: LumbarDISC (train.csv) and the Task 7 bundles (level_stacks_m30). Train
 and validation only: the test partition is never read here.
@@ -57,12 +63,10 @@ def seed_all(seed: int):
 def build(sc, loss, seed, train_items, val_items, source, stacks, device, epochs):
     import torch
 
-    from pahs_lumbarai.stage2_model import Stage2Net
+    from pahs_lumbarai.stage2_model import model_from
     from pahs_lumbarai.stage2_train import collate, lr_lambda
     seed_all(seed)
-    model = Stage2Net(loss, backbone=sc["backbone"], pretrained=bool(sc["pretrained"]),
-                      level_dim=int(sc["level_dim"]), hidden=int(sc["hidden"]),
-                      drop=float(sc["dropout"])).to(device)
+    model = model_from(sc, loss).to(device)
     g = torch.Generator().manual_seed(seed)
     w = int(sc["workers"])
     tl = torch.utils.data.DataLoader(BundleDataset(train_items, source, stacks), batch_size=int(sc["batch_size"]),
@@ -85,6 +89,7 @@ def main():
     ap.add_argument("--loss", required=True, choices=LOSSES)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--source", default="coords", choices=("coords", "nnunet"))
+    ap.add_argument("--arch", default="b4", choices=("b4", "vit"), help="vit: Objective 7 (stage2_vit block)")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--hours", type=float, default=11.0, help="stop starting epochs after this")
     args = ap.parse_args()
@@ -93,7 +98,13 @@ def main():
     from pahs_lumbarai.stage2_train import EarlyStop, evaluate, gpu_augment, predict, timer, train_steps
     clock = timer()
     cfg = load_config(args.config)
-    sc = cfg["stage2"]
+    from pahs_lumbarai.stage2_model import check_vit_lr, run_label, settings
+    sc = settings(cfg, args.arch)
+    if args.arch == "vit":
+        try:
+            check_vit_lr(sc)
+        except ValueError as e:
+            sys.exit(str(e))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     root = paths.find_lumbardisc(cfg["paths"].get("lumbardisc"))
     if root is None:
@@ -110,7 +121,7 @@ def main():
     if not np.allclose(cw_np, EXPECTED_CLASS_WEIGHTS, atol=0.01):
         sys.exit(f"class weights {cw_np} differ from {EXPECTED_CLASS_WEIGHTS}")
     epochs = int(sc["max_epochs"])
-    name = f"{args.source}_{args.loss}_s{args.seed}"
+    name = run_label(args.source, args.loss, args.seed, args.arch)
     n_full = (len(tr), len(va))
     if args.smoke:
         keep_tr = sorted(tr.study_id.unique())[:50]
@@ -210,7 +221,8 @@ def main():
             print(f"\n  timing: {s_tr:.1f} s train + {s_va:.1f} s validation per smoke epoch "
                   f"-> about {full / 60:.1f} min per full epoch on this GPU", flush=True)
     log_run(out, cfg, seed=args.seed, manifest_path=manifest_path,
-            extra=dict(loss=args.loss, source=args.source, smoke=args.smoke, task7_dir=str(t7),
+            extra=dict(loss=args.loss, source=args.source, arch=args.arch, backbone=sc["backbone"],
+                       input_size=sc["input_size"], lr=float(sc["lr"]), smoke=args.smoke, task7_dir=str(t7),
                        n_train_items=len(tr), n_val_items=len(va), class_weights=cw_np.tolist(),
                        best=stop.state(), finished=bool(finished), hours=clock() / 3600,
                        checks=[dict(name=n, passed=bool(o), detail=d) for n, o, d in checks]))

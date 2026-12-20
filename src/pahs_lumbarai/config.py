@@ -50,7 +50,7 @@ def git_state() -> dict:
 
 def versions() -> dict:
     out = {"python": sys.version.split()[0], "platform": platform.platform()}
-    for mod in ("numpy", "pandas", "sklearn", "scipy", "torch", "monai", "nnunetv2", "pydicom"):
+    for mod in ("numpy", "pandas", "sklearn", "scipy", "torch", "timm", "monai", "nnunetv2", "pydicom"):
         try:
             out[mod] = __import__(mod).__version__
         except Exception:
