@@ -1,0 +1,275 @@
+{
+  "time_utc": "2026-12-21T15:13:15+00:00",
+  "seed": 42,
+  "git": {
+    "commit": "14902420eb5a05c06666f86f9a6e5d787b442fda",
+    "dirty": true
+  },
+  "manifest": "/Users/lochan/pahs-lumbarai/data/manifests/split_seed42.csv",
+  "manifest_sha256": "496d2adc85962912bb35af48008c303215cdef963db28278733ecc37ebed9645",
+  "config": {
+    "seed": 42,
+    "paths": {
+      "lumbardisc": null,
+      "spider": null,
+      "baseline_predictions": null,
+      "out_dir": "/kaggle/working/outputs"
+    },
+    "split": {
+      "seed": 42,
+      "val_frac": 0.15,
+      "test_frac": 0.15,
+      "manifest": "data/manifests/split_seed42.csv"
+    },
+    "bootstrap": {
+      "n_headline": 2000,
+      "n_per_output": 1000,
+      "seed": 42
+    },
+    "crops": {
+      "margins_mm": [
+        20,
+        30,
+        40
+      ],
+      "sequences": [
+        "sag_t1",
+        "sag_t2",
+        "ax_t2"
+      ],
+      "out_px": 128,
+      "neighbours": 2,
+      "save_pixels_for": [
+        "val"
+      ],
+      "workers": 4,
+      "review_n_studies": 12,
+      "review_n_worst": 12,
+      "review_seed": 42,
+      "expected_missing_coordinates": {
+        "train": 104,
+        "val": 19
+      },
+      "expected_placeholder_coordinates": {
+        "train": 5,
+        "val": 3
+      },
+      "chosen_margin_mm": 30
+    },
+    "nnunet": {
+      "dataset_id": 501,
+      "configuration": "3d_fullres",
+      "trainer": "nnUNetTrainer_PAHS250",
+      "folds": [
+        0
+      ],
+      "n_folds": 5,
+      "split_seed": 42,
+      "held_out_subset": "validation",
+      "work_dir": "/kaggle/working/nnunet",
+      "link_dir": "/tmp/pahs_nnunet",
+      "inputs_dir": "/kaggle/input",
+      "compile": false,
+      "num_processes": 4,
+      "model_sha256": {
+        "fold_0/checkpoint_final.pth": "80691b363c740a3c6108be7f8f9a69b2afbcd2346fc0eedcd49122eee118d88d",
+        "plans.json": "2892eb381614515f917463860f7e57e8baa31e548aeea10a191c7a43858a45e0",
+        "dataset.json": "6d6c22498e6cb390b6eb4c22085572a1a2e044e70db57f62e7b24bec0fc0b10d"
+      },
+      "train_hours": 10.5,
+      "session_hours": 11.75,
+      "dice_targets": {
+        "vertebrae": 0.92,
+        "discs": 0.86
+      },
+      "dice_tolerance": 0.02,
+      "boundary_band_mm": 2.0,
+      "boundary_nsd_tolerance_mm": 1.0,
+      "boundary_facing_mm": 3.0,
+      "expected": {
+        "volumes": 447,
+        "patients": 218,
+        "training": 360,
+        "validation": 87
+      }
+    },
+    "seg": {
+      "hours": 10.5,
+      "chunk": 60,
+      "workers": 4,
+      "mirroring": true,
+      "far_mm": 15,
+      "offsets_sha256": "e30fc8490750f4f2bd39e0a4b949872577effd64d1af5edc236d85be2daeaf96"
+    },
+    "slices": {
+      "axial_max_mm": 6.0,
+      "angle_tie_deg": 3.0,
+      "block_gap_factor": 1.6,
+      "review_n_studies": 20,
+      "review_seed": 42
+    },
+    "qc": {
+      "n_studies": 100,
+      "seed": 42
+    },
+    "stage2": {
+      "backbone": "efficientnet_b4",
+      "pretrained": true,
+      "level_dim": 16,
+      "hidden": 512,
+      "dropout": 0.3,
+      "lr": 0.0003,
+      "weight_decay": 0.01,
+      "warmup_epochs": 1,
+      "batch_size": 32,
+      "max_epochs": 60,
+      "patience": 10,
+      "workers": 2,
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "losses": [
+        "dwce",
+        "corn",
+        "coral",
+        "ce_ord"
+      ]
+    },
+    "stage2_vit": {
+      "backbone": "vit_small_patch16_224.augreg_in21k_ft_in1k",
+      "input_size": 224,
+      "lr": 6.25e-05
+    },
+    "_config_path": "/Users/lochan/pahs-lumbarai/configs/phase1.yaml"
+  },
+  "versions": {
+    "python": "3.11.15",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "sklearn": "1.9.1",
+    "scipy": "1.17.1",
+    "torch": "2.16.0",
+    "timm": "1.0.32",
+    "pydicom": "3.0.2"
+  },
+  "runs": [
+    "outputs/objective7_task3/session1/outputs/stage2/nnunet_vit_dwce_s42",
+    "outputs/objective7_task3/session1/outputs/stage2/nnunet_vit_dwce_s43",
+    "outputs/objective7_task3/session2/outputs/stage2/nnunet_vit_dwce_s44"
+  ],
+  "predictions": [
+    "outputs/objective7_task4/kaggle/outputs/final/val_pass1/nnunet_vit_dwce_s42",
+    "outputs/objective7_task4/kaggle/outputs/final/val_pass1/nnunet_vit_dwce_s43",
+    "outputs/objective7_task4/kaggle/outputs/final/val_pass1/nnunet_vit_dwce_s44"
+  ],
+  "checks": [
+    {
+      "name": "nnunet_vit_dwce_s42: regenerated predictions are this run's",
+      "passed": true,
+      "detail": "checkpoint ba80b2f921c1\u2026"
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: validation studies only",
+      "passed": true,
+      "detail": "296 studies"
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: split hash matches",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: argmax unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: cross-fit halves disjoint and complete",
+      "passed": true,
+      "detail": "148 + 148"
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: T not at the search bound",
+      "passed": true,
+      "detail": "T = 1.718"
+    },
+    {
+      "name": "nnunet_vit_dwce_s42: probabilities sum to 1",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: regenerated predictions are this run's",
+      "passed": true,
+      "detail": "checkpoint c4a45399638e\u2026"
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: validation studies only",
+      "passed": true,
+      "detail": "296 studies"
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: split hash matches",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: argmax unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: cross-fit halves disjoint and complete",
+      "passed": true,
+      "detail": "148 + 148"
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: T not at the search bound",
+      "passed": true,
+      "detail": "T = 1.818"
+    },
+    {
+      "name": "nnunet_vit_dwce_s43: probabilities sum to 1",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: regenerated predictions are this run's",
+      "passed": true,
+      "detail": "checkpoint 1d5bf42a6263\u2026"
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: validation studies only",
+      "passed": true,
+      "detail": "296 studies"
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: split hash matches",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: argmax unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: cross-fit halves disjoint and complete",
+      "passed": true,
+      "detail": "148 + 148"
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: T not at the search bound",
+      "passed": true,
+      "detail": "T = 2.413"
+    },
+    {
+      "name": "nnunet_vit_dwce_s44: probabilities sum to 1",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}
