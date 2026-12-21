@@ -260,3 +260,46 @@ SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed vari
 *Recorded after sign-off, 19 Dec 2026, at the PI's request (facts, no change to the plan):* the daily submission limit (2 per day, 00:00 UTC reset), and the runtime-limit line corrected to "not recorded"; the earlier wording said the PI had checked it, which he had not stated.
 
 *Recorded after sign-off, 20 Dec 2026, from the PI (a fact, no change to the plan):* the runtime limit, which replaces "not recorded" above. In the PI's words: "GPU notebook ≤ 9 h run-time (CPU also ≤ 9 h), second-hand: quoted by a competitor from the Code Requirements section in discussion 515501; that section is no longer shown on the Overview page, so it could not be read from Kaggle's own text. Consistent with our S1–S4 runs, which each completed in about 4–4.5 h. Internet access is not stated anywhere I could find and is left unconfirmed; the scoring notebook runs offline regardless."
+
+## Amendment 2 (DRAFT, 21 Dec 2026; NOT SIGNED): Objective 7 ensembles E2 and E3 (S5, S6)
+
+**Status: draft for the PI. Nothing has been submitted. Nothing under this amendment is submitted until the PI signs it below.** This follows "Later models" above and the hidden-test section of `docs/objective7_plan.md` (signed 20 Dec 2026), which fixes S5 / S6, the runtime rule and the rehearsal rules (a) and (d) before any of these runs.
+
+**Why.** Objective 7 trained a ViT-S/16 Stage 2 branch (three seeds) as a benchmark and fixed two benchmark ensembles. Both are measured on the hidden test as a second look, beside S1–S4, as the plan fixed before any ViT existed. Nothing is adopted: the deployable model stays the single B4 (protocol v5 Section 4.4).
+
+**What is submitted, fixed now.** Exactly two more:
+
+| # | What | Role |
+|---|---|---|
+| S5 | E2: the three ViT-S/16 seeds (42 / 43 / 44), each with its frozen T, scaled probabilities averaged (1/3 each) | exploratory, second look |
+| S6 | E3: the three B4 nnU-Net seeds (S1–S3's models, same T) and the three ViT seeds, scaled probabilities averaged (1/6 each) | exploratory, second look |
+
+- **Submitted regardless of validation** (plan). The one exception, the ViT instability rule, is not met by any seed: no NaN loss; best validation macro QWK above the first epoch for all three (s42 0.405 → 0.527, s43 0.366 → 0.539, s44 0.408 → 0.542).
+- **Rules as for S1–S4.** Official Kaggle metric. A submission that returns a score is final. Only an errored submission may be fixed, and only in packaging or I/O, never a frozen part. Every attempt goes into the submission log. At most 2 submissions per day, and S5 is scored before S6 is sent.
+- **Reported** beside S4 (E1; private 0.603319, public 0.515554), the S1–S3 primary mean (0.6533) and the top three teams. Equivalent places go in the supplement only, counted the same way as for S1–S4.
+- **Dropped, as in Amendment 1:** every label-based measure (labels never reach us).
+
+**What is frozen** (hashes checked by the notebook before any prediction; any mismatch stops it):
+- *Stage 1:* unchanged from S1–S4. The same nnU-Net model (hashes above), the frozen Task 6 offsets (`e30fc849…`) and the same crop and bundle code (the code changes since Phase 1 are listed in the objective 7 plan's 21 Dec record; none of them changes a crop when no nnU-Net chunk fails).
+- *Stage 2:* `data/objective7/freeze.json`, signed by the PI on 21 Dec 2026 (SHA-256 `2b5e0758…6f47`). It holds:
+  - six checkpoints: B4 `f8c21741…` / `31fc1618…` / `ecdead48…`; ViT `ba80b2f9…` / `c4a45399…` / `1d5bf42a…`;
+  - T: B4 2.711 / 3.842 / 2.571 (`stage2_temperatures.json`, frozen 17 Dec); ViT 1.718 / 1.818 / 2.413 (`stage2_vit_temperatures.json`, `b17ec152…`, frozen 21 Dec);
+  - the ensemble members and weights.
+- *Code and packages:* package commit **2d9071b** (`kaggle-objective7-package` v3). It contains the wheels bundle **`a5f6e26d…3792`**: the same ten packages at the same versions as v1 (`b8a74239…`), including **timm 1.0.22**.
+  - timm 1.0.30, the version the ViTs were trained with, cannot be installed beside nnunetv2 2.6.2, because its dependency dynamic-network-architectures 0.4.4 requires timm < 1.0.23.
+  - The three ViT checkpoints give bitwise-identical outputs under timm 1.0.22 and 1.0.30 on CPU with torch 2.11.0 (local, 21 Dec). Rule (a) below checks the GPU.
+  - The bundle hash differs from v1 only because the nnunetv2 wheel is rebuilt from source on each build.
+  - The Kaggle image is newer than on 19 Dec (Python 3.13.18; torch 2.11.0 as before). The rehearsal runs on this image.
+- *New code since Amendment 1:* the `e2` / `e3` modes of `predict_hidden.py`, which load the six models with their frozen T and write E1–E3 and the submission files; `--val-only` for the F2 reference run; exact CSV reading on pandas 2.x in the rehearsal checks. The B4 path (`s42` / `s43` / `s44` / `avg`) is unchanged.
+- *Notebook:* `notebooks/kaggle_hidden_test_submit_o7.ipynb` (Kaggle `kaggle-hidden-test-submit-o7`), with `SUBMIT = e2 | e3`; the S1–S4 notebook is unchanged.
+  - It runs offline, refuses any attached segmentation, crop or bundle output, and checks the package commit, the wheels, the nnU-Net hashes, the signed Objective 7 freeze file, both temperature files and all six checkpoints and T.
+  - *Example-study test:* **pending**.
+
+**Before signing: rehearsal on the 296 validation studies** (no ViT or ensemble touches the test split; no label is read):
+- *Runtime (pass: E3 scaled to 716 studies under 7 h):* **pending** (`kaggle-objective7-rehearsal-h1`).
+- *Rule (a), Stage 2 exact:* the scoring code, fed the Phase 1 validation bundles, must reproduce the six models' frozen validation predictions (raw and scaled), E1–E3 and the submission files with difference 0. **Pending** (`kaggle-objective7-rehearsal-h1`).
+- *Rule (d), P1 / F2 / H1 (1.5 × P1–F2, fixed in the plan):* **pending** (`kaggle-objective7-rehearsal-f2`, `-h1`, then `kaggle-objective7-rule-d`). On a failure the result is reported as it is, and the rule is not changed.
+
+**Submission log (Amendment 2):** entries go in the table above, as S5 / S6.
+
+**Sign-off (Amendment 2):** *not signed.*
