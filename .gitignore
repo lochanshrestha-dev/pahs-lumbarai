@@ -12,4 +12,5 @@ data/*
 !data/calibration/
 !data/final_eval/
 !data/leaderboard/
+!data/objective7/
 .venv/
