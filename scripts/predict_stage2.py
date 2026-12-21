@@ -19,6 +19,12 @@ computed or printed, only counts; scripts/eval_final.py does the scoring.
 --arch vit (Objective 7): the three ViT seeds of the nnU-Net arm, validation only.
 The test split stays closed to them (plan signed 20 Dec 2026): --partition test with
 --arch vit stops before anything is read.
+
+--run NAME (validation only, Objective 7 Task 2, PI 21 Dec 2026): predict one named run,
+smoke runs included, and compare it with its saved val_predictions.csv on the rows that
+file holds (a smoke run validated on 20 studies). --out-sub puts the output in
+out_dir/final/<out-sub>/<run>/ so that two passes can be compared with
+scripts/compare_predictions.py (ViT inference determinism check before Task 3).
 """
 import argparse
 import sys
@@ -67,8 +73,12 @@ def main():
     ap.add_argument("--freeze", default=str(ROOT / "data/final_eval/freeze.json"))
     ap.add_argument("--search", nargs="*", default=None, help="folders holding stage2/<run> (default /kaggle/input)")
     ap.add_argument("--arch", default="b4", choices=("b4", "vit"))
+    ap.add_argument("--run", default=None, help="only this run (validation only; smoke runs allowed)")
+    ap.add_argument("--out-sub", default=None, help="write to out_dir/final/<out-sub>/ instead of <partition>/")
     args = ap.parse_args()
     test = args.partition == "test"
+    if test and (args.run or args.out_sub):
+        sys.exit("--run and --out-sub are for validation only")
     if test and args.arch != "b4":
         sys.exit("Objective 7: no ViT model is run on the test split (plan signed 20 Dec 2026)")
     fz = None
@@ -90,14 +100,21 @@ def main():
         sys.exit("split manifest differs from the frozen one")
     arms = ARMS if args.arch == "b4" else ("nnunet",)
     names = [(a, run_label(a, args.loss, int(s), args.arch)) for a in arms for s in sc["seeds"]]
-    assert args.arch != "b4" or all(n == run_name(a, args.loss, int(n.rsplit("_s", 1)[1])) for a, n in names)
+    if args.run:
+        base = args.run.removeprefix("smoke_")
+        names = [(a, args.run) for a, n in names if n == base]
+        if not names:
+            sys.exit(f"{args.run}: not one of this arch's runs")
+    assert args.run or args.arch != "b4" or all(n == run_name(a, args.loss, int(n.rsplit("_s", 1)[1])) for a, n in names)
     runs = {}
     for _, n in names:
         h, info = find_run(roots, n)
         if h is None or not (h / "best.pt").is_file():
             sys.exit(f"{n}: run folder with best.pt not found")
-        if not info.get("finished") or info.get("smoke") or info.get("manifest_sha256") != sha:
-            sys.exit(f"{n}: unfinished, smoke or trained on another split")
+        if info.get("manifest_sha256") != sha:
+            sys.exit(f"{n}: trained on another split")
+        if not args.run and (not info.get("finished") or info.get("smoke")):
+            sys.exit(f"{n}: unfinished or smoke")
         ck, vp = file_sha256(h / "best.pt"), file_sha256(h / "val_predictions.csv")
         if test and (fz["models"][n]["checkpoint_sha256"], fz["models"][n]["val_predictions_sha256"]) != (ck, vp):
             sys.exit(f"{n}: checkpoint or val_predictions.csv is not the frozen one")
@@ -123,7 +140,7 @@ def main():
         model.load_state_dict(torch.load(h / "best.pt", map_location=device, weights_only=True))
         probs, _ = predict(model, dl, args.loss, device)
         df = validate_long(items_to_long(items, probs))
-        out = out_dir / "final" / args.partition / n
+        out = out_dir / "final" / (args.out_sub or args.partition) / n
         out.mkdir(parents=True, exist_ok=True)
         df.to_csv(out / "predictions.csv", index=False)
         n_rows.add(len(df))
@@ -131,10 +148,11 @@ def main():
                        items.study_id.nunique() == n_studies and len(probs) == len(items),
                        f"{len(items)} items, {len(df)} annotated labels"))
         if not test:
-            c = compare(df, pd.read_csv(h / "val_predictions.csv"))
+            saved = pd.read_csv(h / "val_predictions.csv")
+            c = compare(df[df.study_id.isin(saved.study_id)] if args.run else df, saved)
             checks.append((f"{n}: reproduces the saved validation predictions", c["ok"], c["detail"]))
         log_run(out, cfg, seed=int(n.rsplit("_s", 1)[1]), manifest_path=manifest_path,
-                extra=dict(run=n, source=arm, arch=args.arch, loss=args.loss, partition=args.partition, device=str(device),
+                extra=dict(run=n, out_sub=args.out_sub, source=arm, arch=args.arch, loss=args.loss, partition=args.partition, device=str(device),
                            checkpoint_sha256=ck, val_predictions_sha256=vp, bundles=str(t7),
                            predictions_sha256=file_sha256(out / "predictions.csv")))
         print(f"  {n}: {len(df)} labels predicted", flush=True)
@@ -145,7 +163,7 @@ def main():
     for name, ok, d in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f"  ({d})" if d else ""))
     ok = all(c[1] for c in checks)
-    print(f"\nPREDICTIONS {'PASSED' if ok else 'FAILED'}; in {out_dir / 'final' / args.partition}")
+    print(f"\nPREDICTIONS {'PASSED' if ok else 'FAILED'}; in {out_dir / 'final' / (args.out_sub or args.partition)}")
     sys.exit(0 if ok else 1)
 
 
