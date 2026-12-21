@@ -182,3 +182,22 @@ def test_rule_d_pairs(tmp_path):
     h_bad = _fake_run(tmp_path, s_big, {1, 2, 3, 4, 5}, flipped(8), "Hbad")
     t, ok = R.rule_d({"P1": p1, "F2": f2, "H1": h_bad}, ("P1", "F2"), p1[1])
     assert not ok and not t.loc["P1-H1", "grade_changes_s42_ok"] and not t.loc["P1-H1", "n_pixels_differ_ok"]
+
+
+def test_rule_d_with_named_models_and_ensembles(tmp_path):
+    import hidden_rehearsal as R
+    outs = [f"o{j}" for j in range(10)]
+    base = pd.DataFrame([dict(study_id=s, output=o, normal_mild=.6, moderate=.3, severe=.1)
+                         for s in (1000001, 1000002) for o in outs])
+    w = base.copy()
+    w.loc[:1, ["normal_mild", "moderate"]] = [.3, .6]
+    z = np.zeros(8)
+    p1 = _fake_run(tmp_path, z, set(), base, "P1", labelled=True)
+    f2 = _fake_run(tmp_path, z, set(), w, "F2")
+    h1 = _fake_run(tmp_path, z, set(), w, "H1")
+    models = [f"nnunet_dwce_s{s}" for s in (42, 43, 44)]
+    ens = {"E2": [(m, 2.0) for m in models]}
+    t, ok = R.rule_d({"P1": p1, "F2": f2, "H1": h1}, ("P1", "F2"), p1[1], models, ens)
+    assert ok and t.attrs["measures"][-1] == "grade_changes_E2"
+    assert t.loc["P1-F2", "grade_changes_nnunet_dwce_s43"] == 2 and t.loc["P1-F2", "grade_changes_E2"] == 2
+    assert t.loc["F2-H1", "grade_changes_E2"] == 0

@@ -269,14 +269,18 @@ def main():
                     help="test bundles (end of Phase 1 only): no summaries, no sheets")
     ap.add_argument("--hidden", default=None, metavar="DIR",
                     help="bundles for the studies in DIR/test_images (hidden-test submission)")
+    ap.add_argument("--val-only", action="store_true",
+                    help="train/val path on the validation studies only (Objective 7 rehearsal F2; I/O only)")
     args = ap.parse_args()
+    if args.val_only and (args.test or args.hidden or args.limit):
+        sys.exit("--val-only is the train/val path on validation only: no --test, --hidden or --limit")
     if (args.test or args.hidden) and args.limit:
         sys.exit("--test / --hidden run on every study, without --limit")
     if args.test and args.hidden:
         sys.exit("--test and --hidden are exclusive")
     final = bool(args.test or args.hidden)      # frozen end-of-phase path: no summaries, no sheets
     sfx = H.HIDDEN_SUFFIX if args.hidden else "_test" if args.test else ""
-    parts = ("test",) if args.test else ("hidden",) if args.hidden else PARTITIONS
+    parts = ("test",) if args.test else ("hidden",) if args.hidden else ("val",) if args.val_only else PARTITIONS
     cfg = load_config(args.config)
     cc, tc = cfg["crops"], cfg["slices"]
     margin = float(cc["chosen_margin_mm"])

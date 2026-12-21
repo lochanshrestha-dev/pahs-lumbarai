@@ -19,6 +19,9 @@ DIR/test_series_descriptions.csv), same model and settings, into
 out_dir/seg_lumbardisc_hidden/. The model files are checked against the frozen
 hashes (nnunet.model_sha256) first; no split manifest, no labels.
 
+With --val-only (Objective 7 rehearsal F2, plan of 20 Dec 2026): the train/val path
+restricted to the validation studies; nothing else changes.
+
 Resumes across Kaggle sessions: segmentations already in out_dir, or in an
 earlier session's output attached as an input, are kept and skipped. The run
 stops starting new chunks after seg.hours and exits 0; run the notebook again
@@ -81,7 +84,11 @@ def main():
                     help="segment the test studies (end of Phase 1 only)")
     ap.add_argument("--hidden", default=None, metavar="DIR",
                     help="segment the studies in DIR/test_images (hidden-test submission)")
+    ap.add_argument("--val-only", action="store_true",
+                    help="train/val path on the validation studies only (Objective 7 rehearsal F2; I/O only)")
     args = ap.parse_args()
+    if args.val_only and (args.test or args.hidden or args.limit):
+        sys.exit("--val-only is the train/val path on validation only: no --test, --hidden or --limit")
     if (args.test or args.hidden) and args.limit:
         sys.exit("--test / --hidden run on every study, without --limit")
     if args.test and args.hidden:
@@ -89,7 +96,7 @@ def main():
     cfg = load_config(args.config)
     nc, sc = cfg["nnunet"], cfg["seg"]
     out_name = "seg_lumbardisc" + ("_test" if args.test else hidden.HIDDEN_SUFFIX if args.hidden else "")
-    parts = ("test",) if args.test else ("hidden",) if args.hidden else PARTITIONS
+    parts = ("test",) if args.test else ("hidden",) if args.hidden else ("val",) if args.val_only else PARTITIONS
     out = Path(cfg["paths"]["out_dir"]) / out_name
     seg_dir = out / "seg"
     seg_dir.mkdir(parents=True, exist_ok=True)

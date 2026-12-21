@@ -31,6 +31,23 @@ changes. Every pair that includes a hidden-mode run (name starting with "H") mus
 each measure <= MARGIN x the reference pair's. PREDS is either a Phase 2 final/test
 folder (<run>/predictions.csv) or a folder with wide_<run>.csv; grades are compared on
 the outputs of the Phase 2 test prediction files (--test-predictions), label column not read.
+
+Objective 7 (hidden-test plan Amendment 2), on the 296 validation studies, never test:
+
+    python scripts/hidden_rehearsal.py make-dir --partition val --lumbardisc ROOT --dest DIR
+    python scripts/hidden_rehearsal.py stage2-exact --res DIR --b4-preds DIR --vit-preds DIR
+
+stage2-exact (rule a): predict_hidden.py --submit e3, run on the Phase 1 validation
+bundles, must reproduce exactly (difference 0, no tolerance) on every annotated validation
+output: each model's raw probabilities (wide_<run>.csv) against its frozen reference file
+(B4: training-time val_predictions.csv; ViT: the regenerated predictions.csv), each model's
+temperature-scaled probabilities (scaled_<run>.csv) against the frozen T applied to the
+reference, E1-E3 (ens_<k>.csv) against the average of those, and the submission writer
+(submission_<k>.csv) against the same normalisation applied to them. Reference files are
+checked against the hashes in data/objective7/freeze.json; their label column is not read.
+
+pairs with --o7-freeze: the grade measures cover the six models of the Objective 7 freeze
+file plus E2 and E3 (temperature-scaled averages, frozen T), not only the B4 seeds.
 """
 import argparse
 import os
@@ -53,9 +70,12 @@ MARGIN = 1.5          # rule (d): "same range" = at most 1.5 x frozen vs itself 
 COLS = ["normal_mild", "moderate", "severe"]
 
 
-def make_dir(lumbardisc: Path, dest: Path, manifest=None) -> int:
+def make_dir(lumbardisc: Path, dest: Path, manifest=None, partition: str = "test") -> int:
     from pahs_lumbarai.split import load_manifest, studies
-    ids = studies(load_manifest(manifest or ROOT / "data/manifests/split_seed42.csv"), "test", allow_test=True)
+    if partition not in ("test", "val"):
+        raise ValueError(partition)
+    ids = studies(load_manifest(manifest or ROOT / "data/manifests/split_seed42.csv"), partition,
+                  allow_test=partition == "test")
     img = dest / "test_images"
     img.mkdir(parents=True, exist_ok=True)
     for s in ids:
@@ -127,8 +147,10 @@ def compare_predictions(out_dir: Path, test_preds: Path) -> list:
 
 def load_probs(preds: Path, run: str) -> pd.DataFrame:
     """study_id, output, normal_mild, moderate, severe from either layout; labels never read."""
-    if (preds / run / "predictions.csv").is_file():
-        p = pd.read_csv(preds / run / "predictions.csv",
+    for fname in ("predictions.csv", "val_predictions.csv"):
+        if not (preds / run / fname).is_file():
+            continue
+        p = pd.read_csv(preds / run / fname,
                         usecols=["study_id", "condition_level", "prob_normal_mild", "prob_moderate", "prob_severe"])
         return p.rename(columns={"condition_level": "output", **{f"prob_{c}": c for c in COLS}})
     return pd.read_csv(preds / f"wide_{run}.csv", usecols=["study_id", "output"] + COLS)
@@ -139,7 +161,15 @@ def nnunet_stacks(bundles: Path) -> pd.DataFrame:
     return a[a.source == "nnunet"].copy()
 
 
-def pair_measures(a_dir: Path, b_dir: Path, a_preds: Path, b_preds: Path, keys: pd.DataFrame) -> dict:
+def grade_labels(models=None, ensembles=None) -> list[str]:
+    """Measure suffixes: s42.. for the default B4 seeds (as on 19 Dec), else run and ensemble names."""
+    if models is None:
+        return [f"s{s}" for s in SEEDS]
+    return [*models, *(ensembles or {})]
+
+
+def pair_measures(a_dir: Path, b_dir: Path, a_preds: Path, b_preds: Path, keys: pd.DataFrame,
+                  models=None, ensembles=None) -> dict:
     a, b = nnunet_stacks(a_dir), nnunet_stacks(b_dir)
     m = a.merge(b, on=["study_id", "level", "stack"], suffixes=("_a", "_b"))
     ok = m[(m.status_a == "ok") & (m.status_b == "ok")].copy()
@@ -158,45 +188,141 @@ def pair_measures(a_dir: Path, b_dir: Path, a_preds: Path, b_preds: Path, keys: 
             if ka not in za or kb not in zb or not np.array_equal(za[ka], zb[kb]):
                 bad += 1
     out["n_pixels_differ"] = bad
-    for seed in SEEDS:
-        r = f"nnunet_dwce_s{seed}"
+    runs = models if models is not None else [f"nnunet_dwce_s{seed}" for seed in SEEDS]
+    probs = {}
+    for r in runs:
         j = keys.merge(load_probs(a_preds, r), on=["study_id", "output"], how="left") \
                 .merge(load_probs(b_preds, r), on=["study_id", "output"], how="left", suffixes=("_a", "_b"))
         pa, pb = j[[f"{c}_a" for c in COLS]].to_numpy(float), j[[f"{c}_b" for c in COLS]].to_numpy(float)
         if np.isnan(pa).any() or np.isnan(pb).any():
             raise ValueError(f"{r}: outputs missing in one run")
-        out[f"grade_changes_s{seed}"] = int((pa.argmax(1) != pb.argmax(1)).sum())
-        out[f"max_prob_diff_s{seed}"] = float(np.abs(pa - pb).max())
+        probs[r] = (pa, pb)
+    if ensembles:
+        from pahs_lumbarai.calibration import scale_probs
+        for e, members in ensembles.items():
+            probs[e] = tuple(np.mean([scale_probs(probs[r][i], T) for r, T in members], axis=0) for i in (0, 1))
+    for lab, r in zip(grade_labels(models, ensembles), [*runs, *(ensembles or {})]):
+        pa, pb = probs[r]
+        out[f"grade_changes_{lab}"] = int((pa.argmax(1) != pb.argmax(1)).sum())
+        out[f"max_prob_diff_{lab}"] = float(np.abs(pa - pb).max())
     return out
 
 
-RULE_MEASURES = ["max_shift_mm", "n_shift_gt_0001", "n_pixels_differ"] + [f"grade_changes_s{s}" for s in SEEDS]
+GEOMETRY_MEASURES = ["max_shift_mm", "n_shift_gt_0001", "n_pixels_differ"]
+RULE_MEASURES = GEOMETRY_MEASURES + [f"grade_changes_s{s}" for s in SEEDS]
 
 
-def rule_d(runs: dict, reference: tuple, test_preds: Path) -> tuple[pd.DataFrame, bool]:
+def o7_models(freeze_path) -> tuple[list, dict]:
+    """The six runs and E2 / E3 (members with their frozen T) of data/objective7/freeze.json."""
+    import json
+    fz = json.loads(Path(freeze_path).read_text())
+    T = {n: float(m["T"]) for n, m in fz["models"].items()}
+    models = list(fz["models"])
+    ens = {e: [(n, T[n]) for n in fz["ensembles"][e]["members"]] for e in ("E2", "E3")}
+    return models, ens
+
+
+def rule_d(runs: dict, reference: tuple, test_preds: Path, models=None, ensembles=None) -> tuple[pd.DataFrame, bool]:
     """runs: name -> (bundles, preds). Returns the table of every pair and whether rule (d) passes."""
-    keys = load_probs(test_preds, f"nnunet_dwce_s{SEEDS[0]}")[["study_id", "output"]]
+    measures = GEOMETRY_MEASURES + [f"grade_changes_{x}" for x in grade_labels(models, ensembles)]
+    keys = load_probs(test_preds, (models or [f"nnunet_dwce_s{SEEDS[0]}"])[0])[["study_id", "output"]]
     names = list(runs)
     rows = []
     for i, x in enumerate(names):
         for y in names[i + 1:]:
-            r = pair_measures(Path(runs[x][0]), Path(runs[y][0]), Path(runs[x][1]), Path(runs[y][1]), keys)
+            r = pair_measures(Path(runs[x][0]), Path(runs[y][0]), Path(runs[x][1]), Path(runs[y][1]), keys,
+                              models, ensembles)
             rows.append(dict(pair=f"{x}-{y}", **r))
     t = pd.DataFrame(rows).set_index("pair")
     ref = t.loc["-".join(reference)] if "-".join(reference) in t.index else t.loc["-".join(reference[::-1])]
     t["role"] = ["reference" if p in ("-".join(reference), "-".join(reference[::-1]))
                  else "hidden vs frozen" if any(n.startswith("H") for n in p.split("-")) else "other" for p in t.index]
     hid = t[t.role == "hidden vs frozen"]
-    for mname in RULE_MEASURES:
+    for mname in measures:
         t[f"{mname}_ok"] = t[mname] <= MARGIN * ref[mname]
-    passed = len(hid) > 0 and bool(t.loc[hid.index, [f"{m}_ok" for m in RULE_MEASURES]].all().all())
+    passed = len(hid) > 0 and bool(t.loc[hid.index, [f"{m}_ok" for m in measures]].all().all())
+    t.attrs["measures"] = measures
     return t, passed
+
+
+def stage2_exact(res: Path, b4_preds: Path, vit_preds: Path, o7_freeze: Path) -> list:
+    """Rule (a), Objective 7: see the module docstring. Difference 0 everywhere; no tolerance."""
+    import json
+
+    from pahs_lumbarai.calibration import scale_probs
+    from pahs_lumbarai.config import file_sha256
+    fz = json.loads(o7_freeze.read_text())
+    key = ["study_id", "output"]
+    checks, ref_scaled = [], {}
+
+    def diff(a, b):
+        j = a.merge(b, on=key, how="left", suffixes=("_r", "_h"))
+        ph = j[[f"{c}_h" for c in COLS]].to_numpy(float)
+        pr = j[[f"{c}_r" for c in COLS]].to_numpy(float)
+        miss = int(np.isnan(ph).any(axis=1).sum())
+        d = float(np.nanmax(np.abs(pr - ph))) if len(j) else np.nan
+        return miss, d, int((pr.argmax(1) != np.nan_to_num(ph).argmax(1)).sum()), j
+
+    for n, m in fz["models"].items():
+        folder = vit_preds if m["arch"] == "vit" else b4_preds
+        f = next((folder / n / x for x in ("predictions.csv", "val_predictions.csv") if (folder / n / x).is_file()), None)
+        ok_hash = f is not None and file_sha256(f) == m["val_predictions_sha256"]
+        checks.append((f"{n}: reference file is the frozen one", ok_hash, str(f)))
+        if not ok_hash:
+            continue
+        ref = load_probs(folder, n) if f.name == "predictions.csv" else load_probs(folder, n)
+        miss, d, flips, _ = diff(ref, pd.read_csv(res / f"wide_{n}.csv"))
+        checks.append((f"{n}: raw probabilities identical", miss == 0 and d == 0.0 and flips == 0,
+                       f"{len(ref)} outputs, {miss} missing, max difference {d:.1e}, {flips} grades changed"))
+        rs = ref.copy()
+        rs[COLS] = scale_probs(ref[COLS].to_numpy(float), float(m["T"]))
+        ref_scaled[n] = rs
+        miss, d, flips, _ = diff(rs, pd.read_csv(res / f"scaled_{n}.csv"))
+        checks.append((f"{n}: temperature-scaled probabilities identical (T {float(m['T']):.4f})",
+                       miss == 0 and d == 0.0 and flips == 0, f"{miss} missing, max difference {d:.1e}"))
+    ens = {"e1": fz["ensembles"]["E1"]["members"], "e2": fz["ensembles"]["E2"]["members"],
+           "e3": fz["ensembles"]["E3"]["members"]}
+    ref_ens = {}
+    for k, members in ens.items():
+        if not all(n in ref_scaled for n in members):
+            checks.append((f"{k.upper()}: averaged probabilities identical", False, "a member is missing"))
+            continue
+        base = ref_scaled[members[0]].sort_values(key).reset_index(drop=True)
+        for n in members[1:]:
+            if not ref_scaled[n].sort_values(key).reset_index(drop=True)[key].equals(base[key]):
+                raise ValueError("reference files do not share rows")
+        e = base.copy()
+        e[COLS] = np.mean([ref_scaled[n].sort_values(key)[COLS].to_numpy(float) for n in members], axis=0)
+        ref_ens[k] = e
+        miss, d, flips, _ = diff(e, pd.read_csv(res / f"ens_{k}.csv"))
+        checks.append((f"{k.upper()}: averaged probabilities identical ({len(members)} models)",
+                       miss == 0 and d == 0.0 and flips == 0, f"{miss} missing, max difference {d:.1e}"))
+    # submission writer: the same normalisation (hidden.to_submission) applied to the reference rows
+    subs = {"s42": "nnunet_dwce_s42", "s43": "nnunet_dwce_s43", "s44": "nnunet_dwce_s44",
+            "avg": "e1", "e2": "e2", "e3": "e3"}
+    for k, src in subs.items():
+        r = ref_scaled.get(src) if src.startswith("nnunet") else ref_ens.get(src)
+        if r is None:
+            continue
+        sub = pd.read_csv(res / f"submission_{k}.csv")
+        r = r.copy()
+        r["row_id"] = r.study_id.astype(str) + "_" + r.output
+        tot = r[COLS].sum(axis=1)
+        r[COLS] = r[COLS].div(tot, axis=0)
+        j = r.merge(sub, on="row_id", how="left", suffixes=("_r", "_h"))
+        ph, pr = j[[f"{c}_h" for c in COLS]].to_numpy(float), j[[f"{c}_r" for c in COLS]].to_numpy(float)
+        miss = int(np.isnan(ph).any(axis=1).sum())
+        d = float(np.nanmax(np.abs(pr - ph)))
+        checks.append((f"submission_{k}.csv: rows identical to the reference, normalised",
+                       miss == 0 and d == 0.0, f"{len(r)} rows, {miss} missing, max difference {d:.1e}"))
+    return checks
 
 
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("make-dir")
+    a.add_argument("--partition", default="test", choices=("test", "val"))
     a.add_argument("--lumbardisc", required=True)
     a.add_argument("--dest", required=True)
     c = sub.add_parser("compare")
@@ -209,14 +335,30 @@ def main():
     q.add_argument("--reference", nargs=2, required=True)
     q.add_argument("--test-predictions", required=True, help="Phase 2 final/test folder: which outputs to compare")
     q.add_argument("--out-csv", default=None)
+    q.add_argument("--o7-freeze", default=None, help="Objective 7: six models plus E2 / E3")
+    e = sub.add_parser("stage2-exact")
+    e.add_argument("--res", required=True, help="predict_hidden.py output (final/hidden) of a --submit e3 run")
+    e.add_argument("--b4-preds", required=True, help="folder with nnunet_dwce_s<seed>/val_predictions.csv")
+    e.add_argument("--vit-preds", required=True, help="folder with nnunet_vit_dwce_s<seed>/predictions.csv")
+    e.add_argument("--o7-freeze", default=str(ROOT / "data/objective7/freeze.json"))
     args = ap.parse_args()
+    if args.cmd == "stage2-exact":
+        checks = stage2_exact(Path(args.res), Path(args.b4_preds), Path(args.vit_preds), Path(args.o7_freeze))
+        print("\n" + "=" * 70 + "\nRULE (a): STAGE 2 AND SUBMISSION WRITER, EXACT (validation)\n" + "=" * 70)
+        for name, ok, d in checks:
+            print(f"  [{'PASS' if ok else 'FAIL'}] {name}  ({d})")
+        ok = all(c[1] for c in checks)
+        print(f"\nRULE (a) {'PASSED' if ok else 'FAILED'}")
+        sys.exit(0 if ok else 1)
     if args.cmd == "pairs":
-        t, ok = rule_d({n: (b, p) for n, b, p in args.run}, tuple(args.reference), Path(args.test_predictions))
+        models, ens = o7_models(args.o7_freeze) if args.o7_freeze else (None, None)
+        t, ok = rule_d({n: (b, p) for n, b, p in args.run}, tuple(args.reference), Path(args.test_predictions),
+                       models, ens)
         pd.set_option("display.width", 250)
         print("\n" + "=" * 70 + f"\nRULE (d): hidden vs frozen <= {MARGIN} x frozen vs itself ({'-'.join(args.reference)})\n" + "=" * 70)
         print(t.drop(columns=[c for c in t.columns if c.endswith("_ok")]).T.to_string())
         for p in t[t.role == "hidden vs frozen"].index:
-            for mname in RULE_MEASURES:
+            for mname in t.attrs["measures"]:
                 ref = t.loc[t.role == "reference", mname].iloc[0]
                 print(f"  [{'PASS' if t.loc[p, mname + '_ok'] else 'FAIL'}] {p} {mname}: {t.loc[p, mname]:.4g} <= {MARGIN} x {ref:.4g}")
         if args.out_csv:
@@ -224,8 +366,8 @@ def main():
         print(f"\nRULE (d) {'PASSED' if ok else 'FAILED'}")
         sys.exit(0 if ok else 1)
     if args.cmd == "make-dir":
-        n = make_dir(Path(args.lumbardisc), Path(args.dest))
-        print(f"{n} test studies linked into {args.dest}")
+        n = make_dir(Path(args.lumbardisc), Path(args.dest), partition=args.partition)
+        print(f"{n} {args.partition} studies linked into {args.dest}")
         return
     cfg = load_config(args.config)
     out_dir = Path(args.out_dir or cfg["paths"]["out_dir"])

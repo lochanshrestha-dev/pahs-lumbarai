@@ -32,6 +32,11 @@ With --hidden DIR (hidden-test submission, plan Amendment 1): the same test code
 the studies in DIR/test_images (series from DIR/test_series_descriptions.csv), from
 seg_lumbardisc_hidden, into out_dir/seg_crops_m<margin>_hidden/. No manifest, no labels.
 
+With --val-only (Objective 7 rehearsal F2): the train/val path on the validation studies
+only, from this run's own seg_lumbardisc. Train is not segmented again, so the offsets
+are the frozen train offsets (SHA-256 checked, as in --test) instead of being relearned;
+every other step is unchanged.
+
 Failure types, per coordinate: no sagittal series segmented; no disc found at
 the level; level shift (the coordinate is nearer the nnU-Net centre of another
 level); distance over seg.far_mm (15 mm).
@@ -262,8 +267,12 @@ def main():
                     help="test crops with the frozen offsets (end of Phase 1 only)")
     ap.add_argument("--hidden", default=None, metavar="DIR",
                     help="crops for the studies in DIR/test_images (hidden-test submission)")
+    ap.add_argument("--val-only", action="store_true",
+                    help="train/val path on the validation studies only, frozen offsets (Objective 7 rehearsal F2)")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    if args.val_only and (args.test or args.hidden or args.limit):
+        sys.exit("--val-only is the train/val path on validation only: no --test, --hidden or --limit")
     if args.test or args.hidden:
         if args.limit:
             sys.exit("--test / --hidden run on every study, without --limit")
@@ -282,7 +291,7 @@ def main():
     images_root = root / "train_images"
     manifest_path = ROOT / cfg["split"]["manifest"]
     split = load_manifest(manifest_path)
-    ids = {p: studies(split, p) for p in PARTITIONS}
+    ids = {p: studies(split, p) for p in (("val",) if args.val_only else PARTITIONS)}
     if args.limit:
         ids = {p: v[:args.limit] for p, v in ids.items()}
     partition_of = {s: p for p, v in ids.items() for s in v}
@@ -291,6 +300,8 @@ def main():
     out = Path(cfg["paths"]["out_dir"]) / f"seg_crops_m{int(margin)}"
     out.mkdir(parents=True, exist_ok=True)
     seg_root = Path(cfg["paths"]["out_dir"]) / "seg_lumbardisc"
+    if args.val_only and not (seg_root / "seg").is_dir():
+        sys.exit("--val-only crops only this run's own segmentations (out_dir/seg_lumbardisc)")
     if not (seg_root / "seg").is_dir():
         from pahs_lumbarai.nnunet import run
         hits = run.find_all(Path(nc.get("inputs_dir", "/kaggle/input")), "seg_lumbardisc/seg")
@@ -353,8 +364,21 @@ def main():
         loc.append(row)
     d = d.merge(pd.DataFrame(loc), on="coord_id", how="left")
     train_off = d[(d.partition == "train") & d.off_lr.notna()]
-    offsets = S.learn_offsets(train_off)
-    offsets.to_csv(out / "offsets.csv", index=False)
+    if args.val_only:
+        # Train is not segmented again, so the offsets cannot be relearned: the frozen train
+        # offsets (the file this path wrote in Phase 1, SHA-256 checked) are used, as in --test.
+        import hashlib
+        t6 = find_run(cfg, f"seg_crops_m{int(margin)}", "offsets.csv")
+        raw = (t6 / "offsets.csv").read_bytes()
+        off_sha = hashlib.sha256(raw).hexdigest()
+        if off_sha != sc.get("offsets_sha256"):
+            sys.exit(f"TASK 6 FAILED: {t6 / 'offsets.csv'} is not the frozen train offsets file")
+        (out / "offsets.csv").write_bytes(raw)
+        offsets = pd.read_csv(out / "offsets.csv")
+        print(f"Frozen offsets: {t6 / 'offsets.csv'} ({off_sha[:12]}...)")
+    else:
+        offsets = S.learn_offsets(train_off)
+        offsets.to_csv(out / "offsets.csv", index=False)
     off = {r.output: np.array([r.off_lr, r.off_ap, r.off_si]) for r in offsets.itertuples()}
     print(f"Offsets learned on {len(train_off)} train coordinates; {len(off)} outputs")
 
@@ -450,9 +474,14 @@ def main():
     checks.append(("Every train/val sagittal series segmented or listed with its error",
                    not missing, f"{len(segd)} segmented, {len(errs & set(sag.case))} errors, "
                                 f"{len(missing)} missing of {len(sag)}"))
-    checks.append(("Offsets learned on train only, all 25 outputs",
-                   len(off) == 25 and set(d[d.partition == "val"].coord_id).isdisjoint(set(train_off.coord_id)),
-                   f"{len(off)} outputs, {len(train_off)} train coordinates"))
+    if args.val_only:
+        checks.append(("Offsets = the frozen train offsets (SHA-256), all 25 outputs",
+                       len(off) == 25 and hashlib.sha256((out / "offsets.csv").read_bytes()).hexdigest()
+                       == sc.get("offsets_sha256"), f"{len(off)} outputs"))
+    else:
+        checks.append(("Offsets learned on train only, all 25 outputs",
+                       len(off) == 25 and set(d[d.partition == "val"].coord_id).isdisjoint(set(train_off.coord_id)),
+                       f"{len(off)} outputs, {len(train_off)} train coordinates"))
     n_ok = int((man.status == "ok").sum())
     typed = man.status.isin([S.F_NO_SERIES, S.F_NO_DISC, S.F_NO_TARGET, S.F_NO_OFFSET,
                              "centre outside image"])
