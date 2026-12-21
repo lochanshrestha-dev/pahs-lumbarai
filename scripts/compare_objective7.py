@@ -49,7 +49,7 @@ import pandas as pd  # noqa: E402
 
 from pahs_lumbarai.bootstrap import paired_bootstrap  # noqa: E402
 from pahs_lumbarai.calibration import apply_temperature, average_probs, cross_fit, study_halves  # noqa: E402
-from pahs_lumbarai.config import file_sha256, load_config, log_run  # noqa: E402
+from pahs_lumbarai.config import file_sha256, load_config, log_run, read_csv_exact  # noqa: E402
 from pahs_lumbarai.constants import BOOTSTRAP_HEADLINE, BOOTSTRAP_SEED, LABEL_COLS  # noqa: E402
 from pahs_lumbarai.metrics import _EPS, PROB_COLS, RSNA_SAMPLE_WEIGHTS, rsna_weighted_log_loss, summarize, validate_long  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
@@ -103,7 +103,7 @@ def load_models(fz: dict, b4_dir: Path, vit_dir: Path, checks: list) -> dict:
         t_ok = temps[m["temperatures"]][n]["T"] == m["T"]
         checks.append((f"{n}: predictions hash and T as frozen", ok and t_ok, str(p)))
         if p is not None:
-            dfs[n] = validate_long(pd.read_csv(p)).sort_values(KEY).reset_index(drop=True)
+            dfs[n] = validate_long(read_csv_exact(p)).sort_values(KEY).reset_index(drop=True)
     return dfs
 
 
@@ -162,6 +162,18 @@ def draws(studies_sorted: np.ndarray, n_boot: int):
     for _ in range(n_boot):
         d = rng.choice(studies_sorted, n)
         yield np.bincount(np.searchsorted(studies_sorted, d), minlength=n)
+
+
+def mean_sd(x) -> tuple[float, float]:
+    """Seed mean and SD (n - 1) with exactly rounded sums (math.fsum), so the tables do not
+    depend on the pandas / NumPy version or the processor."""
+    import math
+    x = [float(v) for v in x if np.isfinite(v)]
+    if not x:
+        return np.nan, np.nan
+    m = math.fsum(x) / len(x)
+    sd = math.sqrt(math.fsum((v - m) ** 2 for v in x) / (len(x) - 1)) if len(x) > 1 else np.nan
+    return m, sd
 
 
 def ci(x):
@@ -252,8 +264,10 @@ def main():
                          T=T[n], **{f"qwk_{k}": v for k, v in level_qwk(h["per_output_qwk"]).items()}))
     runs = pd.DataFrame(runs)
     metric_cols = [c for c in runs.columns if c not in ("model", "arch", "seed", "T")]
-    arms = runs.groupby("arch")[metric_cols].agg(["mean", "std"])
-    arms.columns = [f"{a}_{b}" for a, b in arms.columns]
+    arms = pd.DataFrame({arch: {f"{c}_{k}": v for c in metric_cols
+                                for k, v in zip(("mean", "std"), mean_sd(g[c].to_numpy(float)))}
+                         for arch, g in runs.groupby("arch")}).T
+    arms.index.name = "arch"
 
     print("bootstrap: ViT vs B4 ...", flush=True)
     vit_vs_b4 = qwk_auc_diff({"b4": [dfs[n] for n in B4], "vit": [dfs[n] for n in VIT]}, "b4", args.n_boot)
@@ -292,7 +306,7 @@ def main():
     dis_mean = dis.groupby("arch")[["frac_differ", "frac_two_apart"]].mean()
 
     # Task 5 checks: Phase 2 reproduction
-    p2 = pd.read_csv(PHASE2_REPORT)
+    p2 = read_csv_exact(PHASE2_REPORT)
     p2raw = p2[(p2.setting == "raw") & (p2.model.isin(B4))].set_index("model")
     for n in B4:
         got, want = float(runs.set_index("model").loc[n, "macro_qwk"]), float(p2raw.loc[n, "macro_qwk"])

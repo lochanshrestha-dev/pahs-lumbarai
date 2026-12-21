@@ -75,3 +75,15 @@ def log_run(out_dir, cfg: dict, seed: int | None = None, manifest_path=None,
     path = out / "run_info.json"
     path.write_text(json.dumps(info, indent=2, default=str))
     return path
+
+
+def read_csv_exact(path, **kw):
+    """pd.read_csv that turns every float back into exactly the value that was written.
+
+    pandas >= 3 does this by default; pandas 2.x (the Kaggle image, 2.3.3 on 21 Dec 2026)
+    parses about half of 17-digit floats one unit in the last place off unless
+    float_precision="round_trip" is given, which made exact comparisons fail on Kaggle."""
+    import pandas as pd
+    if int(pd.__version__.split(".")[0]) < 3:
+        kw.setdefault("float_precision", "round_trip")
+    return pd.read_csv(path, **kw)

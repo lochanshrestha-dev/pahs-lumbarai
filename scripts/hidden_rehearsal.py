@@ -60,7 +60,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pahs_lumbarai.config import load_config  # noqa: E402
+from pahs_lumbarai.config import load_config, read_csv_exact  # noqa: E402
 from pahs_lumbarai.hidden import HIDDEN_SUFFIX  # noqa: E402
 
 PROB_TOL = 1e-5
@@ -82,7 +82,7 @@ def make_dir(lumbardisc: Path, dest: Path, manifest=None, partition: str = "test
         link = img / str(s)
         if not link.exists():
             os.symlink(lumbardisc / "train_images" / str(s), link)
-    d = pd.read_csv(lumbardisc / "train_series_descriptions.csv")
+    d = read_csv_exact(lumbardisc / "train_series_descriptions.csv")
     d[d.study_id.isin(ids)].to_csv(dest / "test_series_descriptions.csv", index=False)
     return len(ids)
 
@@ -90,8 +90,8 @@ def make_dir(lumbardisc: Path, dest: Path, manifest=None, partition: str = "test
 def compare_bundles(out_dir: Path, test_bundles: Path, margin: int) -> list:
     """Checks 1-3: studies, nnU-Net stack geometry, pixels."""
     hid = out_dir / f"level_stacks_m{margin}{HIDDEN_SUFFIX}"
-    a = pd.read_csv(hid / "stack_manifest.csv", low_memory=False)
-    b = pd.read_csv(test_bundles / "stack_manifest.csv", low_memory=False)
+    a = read_csv_exact(hid / "stack_manifest.csv", low_memory=False)
+    b = read_csv_exact(test_bundles / "stack_manifest.csv", low_memory=False)
     a, b = (d[d.source == "nnunet"].copy() for d in (a, b))
     checks = []
     sa, sb = set(a.study_id), set(b.study_id)
@@ -129,8 +129,8 @@ def compare_predictions(out_dir: Path, test_preds: Path) -> list:
     cols = ["normal_mild", "moderate", "severe"]
     for seed in SEEDS:
         n = f"nnunet_dwce_s{seed}"
-        w = pd.read_csv(out_dir / "final" / "hidden" / f"wide_{n}.csv")
-        p = pd.read_csv(test_preds / n / "predictions.csv",
+        w = read_csv_exact(out_dir / "final" / "hidden" / f"wide_{n}.csv")
+        p = read_csv_exact(test_preds / n / "predictions.csv",
                         usecols=["study_id", "condition_level", "prob_normal_mild", "prob_moderate", "prob_severe"])
         p = p.rename(columns={"condition_level": "output", **{f"prob_{c}": c for c in cols}})
         j = p.merge(w, on=["study_id", "output"], how="left", suffixes=("_t", "_h"))
@@ -150,14 +150,14 @@ def load_probs(preds: Path, run: str) -> pd.DataFrame:
     for fname in ("predictions.csv", "val_predictions.csv"):
         if not (preds / run / fname).is_file():
             continue
-        p = pd.read_csv(preds / run / fname,
+        p = read_csv_exact(preds / run / fname,
                         usecols=["study_id", "condition_level", "prob_normal_mild", "prob_moderate", "prob_severe"])
         return p.rename(columns={"condition_level": "output", **{f"prob_{c}": c for c in COLS}})
-    return pd.read_csv(preds / f"wide_{run}.csv", usecols=["study_id", "output"] + COLS)
+    return read_csv_exact(preds / f"wide_{run}.csv", usecols=["study_id", "output"] + COLS)
 
 
 def nnunet_stacks(bundles: Path) -> pd.DataFrame:
-    a = pd.read_csv(bundles / "stack_manifest.csv", low_memory=False)
+    a = read_csv_exact(bundles / "stack_manifest.csv", low_memory=False)
     return a[a.source == "nnunet"].copy()
 
 
@@ -271,13 +271,13 @@ def stage2_exact(res: Path, b4_preds: Path, vit_preds: Path, o7_freeze: Path) ->
         if not ok_hash:
             continue
         ref = load_probs(folder, n) if f.name == "predictions.csv" else load_probs(folder, n)
-        miss, d, flips, _ = diff(ref, pd.read_csv(res / f"wide_{n}.csv"))
+        miss, d, flips, _ = diff(ref, read_csv_exact(res / f"wide_{n}.csv"))
         checks.append((f"{n}: raw probabilities identical", miss == 0 and d == 0.0 and flips == 0,
                        f"{len(ref)} outputs, {miss} missing, max difference {d:.1e}, {flips} grades changed"))
         rs = ref.copy()
         rs[COLS] = scale_probs(ref[COLS].to_numpy(float), float(m["T"]))
         ref_scaled[n] = rs
-        miss, d, flips, _ = diff(rs, pd.read_csv(res / f"scaled_{n}.csv"))
+        miss, d, flips, _ = diff(rs, read_csv_exact(res / f"scaled_{n}.csv"))
         checks.append((f"{n}: temperature-scaled probabilities identical (T {float(m['T']):.4f})",
                        miss == 0 and d == 0.0 and flips == 0, f"{miss} missing, max difference {d:.1e}"))
     ens = {"e1": fz["ensembles"]["E1"]["members"], "e2": fz["ensembles"]["E2"]["members"],
@@ -294,7 +294,7 @@ def stage2_exact(res: Path, b4_preds: Path, vit_preds: Path, o7_freeze: Path) ->
         e = base.copy()
         e[COLS] = np.mean([ref_scaled[n].sort_values(key)[COLS].to_numpy(float) for n in members], axis=0)
         ref_ens[k] = e
-        miss, d, flips, _ = diff(e, pd.read_csv(res / f"ens_{k}.csv"))
+        miss, d, flips, _ = diff(e, read_csv_exact(res / f"ens_{k}.csv"))
         checks.append((f"{k.upper()}: averaged probabilities identical ({len(members)} models)",
                        miss == 0 and d == 0.0 and flips == 0, f"{miss} missing, max difference {d:.1e}"))
     # submission writer: the same normalisation (hidden.to_submission) applied to the reference rows
@@ -304,7 +304,7 @@ def stage2_exact(res: Path, b4_preds: Path, vit_preds: Path, o7_freeze: Path) ->
         r = ref_scaled.get(src) if src.startswith("nnunet") else ref_ens.get(src)
         if r is None:
             continue
-        sub = pd.read_csv(res / f"submission_{k}.csv")
+        sub = read_csv_exact(res / f"submission_{k}.csv")
         r = r.copy()
         r["row_id"] = r.study_id.astype(str) + "_" + r.output
         tot = r[COLS].sum(axis=1)
