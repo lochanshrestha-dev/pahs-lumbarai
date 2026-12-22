@@ -261,9 +261,9 @@ SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed vari
 
 *Recorded after sign-off, 20 Dec 2026, from the PI (a fact, no change to the plan):* the runtime limit, which replaces "not recorded" above. In the PI's words: "GPU notebook ≤ 9 h run-time (CPU also ≤ 9 h), second-hand: quoted by a competitor from the Code Requirements section in discussion 515501; that section is no longer shown on the Overview page, so it could not be read from Kaggle's own text. Consistent with our S1–S4 runs, which each completed in about 4–4.5 h. Internet access is not stated anywhere I could find and is left unconfirmed; the scoring notebook runs offline regardless."
 
-## Amendment 2 (DRAFT, 21 Dec 2026; NOT SIGNED): Objective 7 ensembles E2 and E3 (S5, S6)
+## Amendment 2 (21 Dec 2026; signed 22 Dec 2026): Objective 7 ensembles E2 and E3 (S5, S6)
 
-**Status: draft for the PI. Nothing has been submitted. Nothing under this amendment is submitted until the PI signs it below.** This follows "Later models" above and the hidden-test section of `docs/objective7_plan.md` (signed 20 Dec 2026), which fixes S5 / S6, the runtime rule and the rehearsal rules (a) and (d) before any of these runs.
+**Status: signed by the PI on 22 Dec 2026 (below).** *Status line updated with the signature; the text above it was a draft until then.* This follows "Later models" above and the hidden-test section of `docs/objective7_plan.md` (signed 20 Dec 2026), which fixes S5 / S6, the runtime rule and the rehearsal rules (a) and (d) before any of these runs.
 
 **Why.** Objective 7 trained a ViT-S/16 Stage 2 branch (three seeds) as a benchmark and fixed two benchmark ensembles. Both are measured on the hidden test as a second look, beside S1–S4, as the plan fixed before any ViT existed. Nothing is adopted: the deployable model stays the single B4 (protocol v5 Section 4.4).
 
@@ -304,4 +304,4 @@ SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed vari
 
 **Submission log (Amendment 2):** entries go in the table above, as S5 / S6.
 
-**Sign-off (Amendment 2):** *not signed.*
+**Sign-off (Amendment 2):** **Signed off by the PI, Dr. Lochan Shrestha, 22 December 2026. Amendment as committed at c789661; any later change is a new, dated amendment.**
