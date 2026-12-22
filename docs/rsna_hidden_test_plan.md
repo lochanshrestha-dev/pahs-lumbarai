@@ -227,6 +227,7 @@ The scripts it runs add their own stops: the nnU-Net model hashes, the signed fr
 | 19 Dec 2026 (sent 16:27 UTC, scored by 20 Dec) | S2 (s43) | e733fbd (notebook as 915b611) | `kaggle-hidden-test-submit` v2 | complete | 0.561134 | 0.647077 |
 | 20 Dec 2026 (sent 01:34 UTC, scored by 05:40 UTC) | S3 (s44) | e733fbd (notebook as 50cdbcf) | `kaggle-hidden-test-submit` v3 | complete | 0.554025 | 0.648926 |
 | 20 Dec 2026 (sent 05:55 UTC, scored by 20 Dec) | S4 (avg, exploratory) | e733fbd (notebook as 7db085a) | `kaggle-hidden-test-submit` v4 | complete | 0.515554 | 0.603319 |
+| 22 Dec 2026 (sent 15:13 UTC) | S5 (E2, exploratory, Amendment 2) | 2d9071b (notebook as f286d0e) | `kaggle-hidden-test-submit-o7` v2 | pending | | |
 
 ## Hidden-test results (20 Dec 2026)
 
