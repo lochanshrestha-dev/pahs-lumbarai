@@ -228,3 +228,5 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 - Copy: `outputs/objective7_rule_d/` (`rule_d.csv`, log).
 - *Left before Amendment 2 can be signed:* the example-study test of the scoring notebook (its first version also fixes the image; image rule above).
 
+**22 Dec 2026: example-study test PASSED** (`kaggle-hidden-test-submit-o7` v1, `SUBMIT = e3`, image `fc720c15…`, so the image rule did not apply). All checks pass; 25-row `submission.csv` (SHA-256 `35a468ef…`); image written into every `run_info.json`. Run time 62 min: 56.5 min fixed start-up (recursive searches of `/kaggle/input/**` walk the competition's `train_images`; H1 showed the same, about 1 h), 5.2 min for the study. Hidden-test estimate with start-up: about 4.4 h (3.33 h pipeline + about 1 h). Details in Amendment 2. All pre-signing items of Amendment 2 are now done; it awaits the PI's signature. Nothing submitted.
+
