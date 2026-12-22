@@ -209,3 +209,22 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 - *How it is run (implementation, not part of the decision):* the H1 notebook (`kaggle-objective7-rehearsal-h1`, all of it: rule (a), hidden-mode Stage 1 and Stage 2 on the 296 validation studies, timing) is run as a new version with `latest` pinning and an added assert that its image equals the scoring notebook's v1 image; then `kaggle-objective7-rule-d` is rerun with P1, F2 (as run on `fc720c15…`) and the new H1, same measures and 1.5 × P1–F2 margins. If both pass, the only change to the scoring notebook is `IMAGE`, set to the new image; later versions keep v1's image (`original` pinning).
 - *Still true:* rule (a)'s scaled-probability reference is computed on the image that runs it (22 Dec rehearsal record above), so a one-ulp change in log/exp between images is not detected by rule (a); rule (d)'s grade-change measures would show any effect on grades.
 - *S5 vs S4* is the like-for-like hidden-test comparison of the architectures (three ViT seeds averaged vs three B4 seeds averaged). No S7–S9 (single ViT seeds); any single-ViT hidden-test question goes to a later dated amendment.
+
+**22 Dec 2026: rule (d) PASSED** (notebook `kaggle-objective7-rule-d` v1, CPU, package 2d9071b; 8 tests passed; inputs P1 = Phase 1 Task 7 v2 bundles + frozen validation predictions, F2 and H1 v1 as above). 5,834 nnU-Net stacks compared in each pair (the stacks H1 has; status differs in 0); 7,286 outputs for the grade measures; no label read. All 22 checks pass (P1–H1 and F2–H1, each ≤ 1.5 × P1–F2):
+
+| Measure | P1–F2 (reference) | P1–H1 | F2–H1 |
+|---|---|---|---|
+| Largest stack-centre shift (mm) | 0.1045 | 0.0468 | 0.1053 |
+| Stacks shifted > 0.001 mm | 4,035 | 4,025 | 3,977 |
+| Stacks with pixels not identical | 5,471 | 5,454 | 5,464 |
+| Grade changes B4 s42 / s43 / s44 | 74 / 38 / 49 | 68 / 38 / 59 | 58 / 40 / 54 |
+| Grade changes ViT s42 / s43 / s44 | 5 / 7 / 2 | 3 / 3 / 2 | 6 / 6 / 2 |
+| Grade changes E2 / E3 | 2 / 20 | 1 / 20 | 3 / 20 |
+
+- *Reported beside them:* median shift 0.0017 mm and 99th percentile 0.015 mm in every pair; series changes 0; slice changes 0 / 1 / 1. Largest probability differences: B4 0.24–0.72, ViT 0.02–0.04, E2 0.015–0.018, E3 0.08–0.09.
+- *The one slice change* (H1 vs both P1 and F2, by the F2–H1 manifests): study 3343942613, L3–L4 midline sag T2, chosen slice 7 (F2) vs 8 (H1), same series. The centre is 2.40 mm from the chosen slice plane, about halfway between two slices, and moved 0.003 mm between runs. Not a rule measure; reported as it is.
+- *Closest to the margin:* F2–H1 largest shift, 1.01 × the reference (limit 1.5 ×).
+- *Observation (validation, chooses nothing):* the same Stage 1 variation changes 38–74 B4 grades per seed but 2–7 ViT grades.
+- Copy: `outputs/objective7_rule_d/` (`rule_d.csv`, log).
+- *Left before Amendment 2 can be signed:* the example-study test of the scoring notebook (its first version also fixes the image; image rule above).
+
