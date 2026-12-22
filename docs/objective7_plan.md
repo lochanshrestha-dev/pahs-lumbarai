@@ -224,7 +224,7 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 - *Reported beside them:* median shift 0.0017 mm and 99th percentile 0.015 mm in every pair; series changes 0; slice changes 0 / 1 / 1. Largest probability differences: B4 0.24–0.72, ViT 0.02–0.04, E2 0.015–0.018, E3 0.08–0.09.
 - *The one slice change* (H1 vs both P1 and F2, by the F2–H1 manifests): study 3343942613, L3–L4 midline sag T2, chosen slice 7 (F2) vs 8 (H1), same series. The centre is 2.40 mm from the chosen slice plane, about halfway between two slices, and moved 0.003 mm between runs. Not a rule measure; reported as it is.
 - *Closest to the margin:* F2–H1 largest shift, 1.01 × the reference (limit 1.5 ×).
-- *Observation (validation, chooses nothing):* the same Stage 1 variation changes 38–74 B4 grades per seed but 2–7 ViT grades.
+- *Reported finding, decides nothing (PI, 22 Dec 2026):* grade stability under the same Stage 1 run-to-run variation. Across the three pairs (P1–F2, P1–H1, F2–H1), each B4 seed changes 38–74 of 7,286 grades (0.5–1.0%) and each ViT seed 2–7 (0.03–0.10%); E2 1–3, E3 20 in every pair. Validation only, not a pre-registered measure; no choice depends on it.
 - Copy: `outputs/objective7_rule_d/` (`rule_d.csv`, log).
 - *Left before Amendment 2 can be signed:* the example-study test of the scoring notebook (its first version also fixes the image; image rule above).
 
