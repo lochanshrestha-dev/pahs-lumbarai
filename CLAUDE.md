@@ -21,16 +21,17 @@ Public-data paper for the Journal of Imaging Informatics in Medicine. RSNA Lumba
 **Status (23 Dec 2026)**
 - Phase 1, Phase 2, the RSNA hidden test and Objective 7 are complete and signed. Test macro QWK: LumbarNet-25 0.326, coordinate arm 0.569, nnU-Net arm 0.514; H1 and H2 supported. Reports: `docs/phase1_report.md`, `docs/phase2_report.md`, `docs/objective7_report.md`.
 - Cropping vs localization analysis: plan `docs/cropping_analysis_plan.md`, signed 23 Dec, with a dated erratum and two findings below the signature. Exploratory, validation only, run after the test evaluation; the paper must say so. The main comparison is arm 3 − arm 1.
-- Its Task 1 (inputs for arms 1, 2 and 3L) passed all 9 automatic checks: `kaggle-cropping-task1` v1, 73d263d. **The PI's review of the 20 sheets is pending** (`outputs/cropping_task1/review/sheets/`, local only).
+- Its Task 1 (inputs for arms 1, 2 and 3L) passed all 9 automatic checks: `kaggle-cropping-task1` v1, 73d263d. **The PI reviewed all 20 sheets and passed them (23 Dec 2026)** (`outputs/cropping_task1/review/sheets/`, local only).
+- Amendment 1 (arm 1S: whole images at arm 3's slices), `docs/cropping_analysis_amendment1.md`, **signed by the PI (23 Dec 2026)**. Secondary and exploratory. "Cropping helps beyond added detail" is now decided by 3L − 1S; 3L − 1 is still reported.
 
 **Open tasks**
-1. PI: pass or fail the 20 sheets.
-2. PI: sign or drop amendment 1 (arm 1S), `docs/cropping_analysis_amendment1_DRAFT.md`. It is a draft: not built, not committed.
+1. Build arm 1S on Kaggle (CPU) and run the automatic checks in amendment 1 (zero tolerance). If any fails, stop and report.
+2. PI: pass or fail the 5 arm 1S sheets.
 3. Cropping Task 2, smoke run. The pass criterion is in the plan: zero tolerance. If it fails, stop and report, with no training.
 4. Cropping Tasks 3 to 5: training, comparison, report.
 5. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
 
-**Next step:** the PI's verdict on the sheets and on amendment 1. No smoke run or training before both.
+**Next step:** build arm 1S. No smoke run or training, for any arm, until it is built, its checks pass and the PI has passed the 5 sheets.
 
 ## PAHS study
 
