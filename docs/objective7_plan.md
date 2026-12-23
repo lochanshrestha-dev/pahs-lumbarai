@@ -230,3 +230,7 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 
 **22 Dec 2026: example-study test PASSED** (`kaggle-hidden-test-submit-o7` v1, `SUBMIT = e3`, image `fc720c15…`, so the image rule did not apply). All checks pass; 25-row `submission.csv` (SHA-256 `35a468ef…`); image written into every `run_info.json`. Run time 62 min: 56.5 min fixed start-up (recursive searches of `/kaggle/input/**` walk the competition's `train_images`; H1 showed the same, about 1 h), 5.2 min for the study. Hidden-test estimate with start-up: about 4.4 h (3.33 h pipeline + about 1 h). Details in Amendment 2. All pre-signing items of Amendment 2 are now done; it awaits the PI's signature. Nothing submitted.
 
+**23 Dec 2026: Task 6 (hidden test) COMPLETE; check PASSED.** Amendment 2 was signed on 22 Dec, and both submissions returned a score without an error and are in the submission log (`rsna_hidden_test_plan.md`). S5 was scored before S6 was sent.
+- S5 (E2): private 0.525510, public 0.435575. S6 (E3): private 0.538049, public 0.453875. Beside them, S4 (E1): private 0.603319, public 0.515554.
+- The PI's intention to propose E2 for PAHS was recorded before S6 was submitted (`protocol_v6_decisions.md`), and does not depend on S6.
+- *Left:* Task 7, the write-up (`docs/objective7_report.md`).
