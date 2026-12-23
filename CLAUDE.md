@@ -23,15 +23,14 @@ Public-data paper for the Journal of Imaging Informatics in Medicine. RSNA Lumba
 - Cropping vs localization analysis: plan `docs/cropping_analysis_plan.md`, signed 23 Dec, with a dated erratum and two findings below the signature. Exploratory, validation only, run after the test evaluation; the paper must say so. The main comparison is arm 3 − arm 1.
 - Its Task 1 (inputs for arms 1, 2 and 3L) passed all 9 automatic checks: `kaggle-cropping-task1` v1, 73d263d. **The PI reviewed all 20 sheets and passed them (23 Dec 2026)** (`outputs/cropping_task1/review/sheets/`, local only).
 - Amendment 1 (arm 1S: whole images at arm 3's slices), `docs/cropping_analysis_amendment1.md`, **signed by the PI (23 Dec 2026)**. Secondary and exploratory. "Cropping helps beyond added detail" is now decided by 3L − 1S; 3L − 1 is still reported.
+- Arm 1S is built: `kaggle-cropping-1s` v1, 66c9b89, all 9 automatic checks passed (33,234 stacks, 0 differences from arm 3's slices). **The PI reviewed the 5 arm 1S sheets and passed them (23 Dec 2026)** (`outputs/cropping_1s/review/sheets/`, local only).
 
 **Open tasks**
-1. Build arm 1S on Kaggle (CPU) and run the automatic checks in amendment 1 (zero tolerance). If any fails, stop and report.
-2. PI: pass or fail the 5 arm 1S sheets.
-3. Cropping Task 2, smoke run. The pass criterion is in the plan: zero tolerance. If it fails, stop and report, with no training.
-4. Cropping Tasks 3 to 5: training, comparison, report.
-5. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
+1. Cropping Task 2, smoke run. The pass criterion is in the plan: zero tolerance. If it fails, stop and report, with no training. If it passes, also stop: training needs the PI's go-ahead.
+2. Cropping Tasks 3 to 5: training, comparison, report.
+3. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
 
-**Next step:** build arm 1S. No smoke run or training, for any arm, until it is built, its checks pass and the PI has passed the 5 sheets.
+**Next step:** the smoke run. No training, for any arm, before the PI's go-ahead.
 
 ## PAHS study
 
@@ -82,6 +81,7 @@ Kaggle, launched from `notebooks/`. Inputs:
 - Task 6 nnU-Net crop set (±30 mm, train/val): output of notebook `drlochanshrestha/kaggle-phase1-task6-crops` version 2, under `outputs/seg_crops_m30/` (same layout as Task 4, crop key `<output>__nnunet__m30`)
 - SPIDER: `/kaggle/input/datasets/drlochanshrestha/spider-lumbar-spine-segmentation`, with volumes nested in `images/images/` and `masks/masks/` (447 + 447 .mha), plus `overview.csv` and `radiological_gradings.csv`
 - Cropping analysis inputs, arms 1, 2 and 3L (±30 mm, train/val): output of notebook `drlochanshrestha/kaggle-cropping-task1` version 1, under `outputs/level_stacks_m30_cropping/` (Task 7 layout; sources `uncropped`, `naive`, `nnunet_lowres`; plus `naive_offsets.csv`)
+- Cropping analysis input, arm 1S: output of notebook `drlochanshrestha/kaggle-cropping-1s` version 1, under `outputs/level_stacks_m30_cropping_1s/` (Task 7 layout; source `uncropped_nnslices`)
 
 The notebook's clone cell must `%cd /kaggle/working` before deleting the repo folder.
 
