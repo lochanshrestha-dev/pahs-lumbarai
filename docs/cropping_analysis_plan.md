@@ -147,3 +147,27 @@ A separate, small check, also from Section 6.2: does the SPIDER-trained nnU-Net 
 ## Sign-off
 
 Signed by the PI, Dr. Lochan Shrestha, 23 December 2026.
+
+---
+
+*Everything below was added after signing. The signed text above is unchanged.*
+
+## Erratum, 23 December 2026
+
+In "What cannot be kept the same", the row "Same image for five levels" says:
+
+> In arm 1 a study's sagittal images are identical at all five levels.
+
+**This was wrong.** Each level has its own average left–right position, so the chosen slices can differ between levels. Measured on the arm 1 inputs, train and validation together:
+
+- The five slices are identical at all five levels in **1,621 of 5,032** sagittal sets (32%). A set is one study and one sagittal stack.
+- The largest difference in centre slice between any two levels of a set has a **median of 1 slice, a 95th percentile of 3 and a maximum of 7**. This is over the 5,029 sets that use one series at every level. The other 3 sets change series between levels, so their slice numbers cannot be compared.
+
+The error was found after the crops were built and before any training. The crops follow the plan's definition and were not changed.
+
+## Findings from Task 1, recorded 23 December 2026
+
+Both are on validation, from `kaggle-cropping-task1` v1 (commit 73d263d), before any training.
+
+1. **Axial slice mismatch.** Arms 1 and 2 have the same centre axial slice as arm 3 in only 154 of the 1,340 study-levels where both have an axial stack (11%; 8 to 14% by level). Where both use the same series (1,288), their level centres are a median of 9.6 mm apart in height. Slice choice may therefore be a large part of arm 3 − arm 1, and arm 3L does not remove it.
+2. **Missing axial stacks.** Arms 1 and 2 lack an axial stack in **125 of 1,480** study-levels, against **58 of 1,480** in arm 3. All 125 are "no axial coverage"; the 58 are 56 "no axial coverage" and 2 "no disc found". The planned repeat on study-levels with all four stacks in every arm covers this.
