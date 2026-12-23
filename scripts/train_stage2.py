@@ -44,7 +44,7 @@ from pahs_lumbarai.config import load_config, log_run  # noqa: E402
 from pahs_lumbarai.constants import EXPECTED_CLASS_WEIGHTS  # noqa: E402
 from pahs_lumbarai.labels import class_weights, load_labels  # noqa: E402
 from pahs_lumbarai.split import load_manifest, studies  # noqa: E402
-from pahs_lumbarai.stage2_data import BundleDataset, build_items, find_bundles  # noqa: E402
+from pahs_lumbarai.stage2_data import CROPPING_SOURCES, BundleDataset, build_items, find_bundles  # noqa: E402
 from pahs_lumbarai.stage2_losses import LOSSES  # noqa: E402
 
 
@@ -88,7 +88,7 @@ def main():
     ap.add_argument("--config", default="configs/phase1.yaml")
     ap.add_argument("--loss", required=True, choices=LOSSES)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--source", default="coords", choices=("coords", "nnunet"))
+    ap.add_argument("--source", default="coords", choices=("coords", "nnunet", *CROPPING_SOURCES))
     ap.add_argument("--arch", default="b4", choices=("b4", "vit"), help="vit: Objective 7 (stage2_vit block)")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--hours", type=float, default=11.0, help="stop starting epochs after this")
@@ -112,7 +112,7 @@ def main():
     manifest_path = ROOT / cfg["split"]["manifest"]
     manifest = load_manifest(manifest_path)
     labels = load_labels(root / "train.csv")
-    t7 = find_bundles(cfg)
+    t7 = find_bundles(cfg, source=args.source)
     bundles = pd.read_csv(t7 / "bundle_manifest.csv")
     tr = build_items(bundles, labels, manifest, "train", args.source, drop_unlabelled=True)
     va = build_items(bundles, labels, manifest, "val", args.source)

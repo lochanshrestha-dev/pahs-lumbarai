@@ -31,6 +31,11 @@ from .split import studies
 ROT_DEG = 10.0
 CONTRAST = (0.9, 1.1)          # multiplicative
 BRIGHTNESS = 0.1               # additive, on the [0, 1] scale
+# Cropping analysis arms (docs/cropping_analysis_plan.md and amendment 1): source -> bundle
+# folder. The Phase 2 sources (slices.SOURCES) are read from level_stacks_m30 as before.
+CROPPING_SOURCES = {"uncropped": "level_stacks_m30_cropping", "naive": "level_stacks_m30_cropping",
+                    "nnunet_lowres": "level_stacks_m30_cropping",
+                    "uncropped_nnslices": "level_stacks_m30_cropping_1s"}
 
 
 def level_outputs(level: str) -> list[str]:
@@ -47,7 +52,7 @@ def build_items(bundles: pd.DataFrame, labels: pd.DataFrame, manifest: pd.DataFr
     every annotated label is predicted. drop_unlabelled (training) removes rows
     whose five grades are all missing.
     """
-    if source not in SOURCES:
+    if source not in SOURCES and source not in CROPPING_SOURCES:
         raise ValueError(source)
     ids = set(studies(manifest, partition, allow_test=allow_test))
     b = bundles[(bundles.source == source) & bundles.study_id.isin(ids)]
@@ -146,11 +151,16 @@ class BundleDataset:
                     study_id=int(r.study_id), index=i)
 
 
-def find_bundles(cfg: dict, test: bool = False) -> Path:
+def find_bundles(cfg: dict, test: bool = False, source: str | None = None) -> Path:
     """The Task 7 bundle folder (level_stacks_m30, or _test): out_dir first, then
-    attached Kaggle inputs."""
+    attached Kaggle inputs. A cropping-analysis source has its own folder (train and
+    validation only)."""
     import sys
     name = "level_stacks_m30" + ("_test" if test else "")
+    if source in CROPPING_SOURCES:
+        if test:
+            raise ValueError(f"{source}: the cropping analysis never uses the test set")
+        name = CROPPING_SOURCES[source]
     local = Path(cfg["paths"]["out_dir"]) / name
     if (local / "bundle_manifest.csv").is_file():
         return local
