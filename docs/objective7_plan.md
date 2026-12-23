@@ -236,3 +236,5 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 - *Left:* Task 7, the write-up (`docs/objective7_report.md`).
 
 **23 Dec 2026: rounding (PI).** Where a rounded figure in the 21 Dec Task 5 record above differs by 0.001 from `objective7_report.md`, the report takes precedence. The report's figures are rounded once, from the saved tables in `outputs/objective7_task5/` (e.g. ViT L4–L5 QWK 0.623498…: 0.623 in the report, 0.624 above). The tables are unchanged, and the record above is left as written.
+
+**23 Dec 2026: Task 7 (write-up) PASSED. OBJECTIVE 7 COMPLETE.** `docs/objective7_report.md` signed off by the PI. Nothing is adopted: under protocol v5 the deployable model stays the single EfficientNet-B4.

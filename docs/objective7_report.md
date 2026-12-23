@@ -1,6 +1,6 @@
 # Objective 7 report: ViT branch and benchmark ensembles
 
-**DRAFT for the PI's review, 23 December 2026. Not signed.**
+**Signed off by the PI, 23 December 2026.**
 
 This is the write-up (Task 7) of `objective7_plan.md`, signed on 20 Dec 2026. It is a benchmark on public data only (RSNA LumbarDISC). No PAHS data was used, and our 296-study test split was not touched. Every comparison is exploratory and unadjusted (protocol v5, Section 5).
 
@@ -136,4 +136,4 @@ S5 and S6 are far apart in private place although their scores are close: 507 te
 
 ## Sign-off
 
-Not yet signed.
+Signed off by the PI, Dr. Lochan Shrestha, 23 December 2026. Text as committed at 8bd608c; only the status line and this section changed with the signature.
