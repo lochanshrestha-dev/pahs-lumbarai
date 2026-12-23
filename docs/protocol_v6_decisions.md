@@ -74,3 +74,12 @@ The CIs hold the tuned thresholds fixed, so they leave out the uncertainty of th
 - *Fewer than 5 in a half (13):* canal L1–L2, L2–L3, L5–S1; left and right foramen L1–L2, L2–L3, L3–L4; left and right subarticular L1–L2, L2–L3.
 - *5 to 9 in the smaller half (6):* canal L3–L4; left foramen L4–L5, L5–S1; right foramen L4–L5; left subarticular L3–L4; right subarticular L5–S1.
 - *Not flagged (6):* canal L4–L5; right foramen L5–S1; left subarticular L4–L5, L5–S1; right subarticular L3–L4, L4–L5. On these six, sensitivity is 0.881 (E1) and 0.877 (E2), with 1.60 and 1.21 false alarms per study (difference −0.39, −0.51 to −0.28).
+
+## 23 Dec 2026, third note: no per-output Severe thresholds for PAHS (PI, Dr. Lochan Shrestha)
+
+**Decision.** Per-output Severe thresholds at 0.90 sensitivity are **not proposed for PAHS**, because:
+- 19 of the 25 outputs have too few Severe labels for a stable threshold;
+- cross-fitted sensitivity reached only about 0.85 (E2 0.852, E1 0.836), not 0.90;
+- false alarms rose to about 3.5 per study (E2 3.53, E1 3.97), from about 1 at the top grade.
+
+**What was known when this was recorded:** S6 had not been submitted or scored. The analyses above were known. The "Moderate or worse" analysis the PI asked for in the same message had not been run.
