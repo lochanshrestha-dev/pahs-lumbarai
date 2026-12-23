@@ -83,3 +83,75 @@ The CIs hold the tuned thresholds fixed, so they leave out the uncertainty of th
 - false alarms rose to about 3.5 per study (E2 3.53, E1 3.97), from about 1 at the top grade.
 
 **What was known when this was recorded:** S6 had not been submitted or scored. The analyses above were known. The "Moderate or worse" analysis the PI asked for in the same message had not been run.
+
+### "Moderate or worse" at the top grade as the flag, E1 and E2, validation (added 23 Dec 2026, after the third note was committed at 574bfee)
+
+Report only; nothing is frozen. A label is flagged when the ensemble's top grade is Moderate or Severe. Same inputs as above (7,286 labels: 5,659 Normal/Mild, 1,189 Moderate, 438 Severe); the test split was not read. PPV is the share of flagged labels that are truly Moderate or Severe. False flags are flagged Normal/Mild labels, per study over all 296 studies. 95% CI from the paired study bootstrap (2,000 resamples). Script: `scripts/moderate_or_worse_o7.py`; tables in `outputs/protocol_v6_severe_val/moderate_or_worse/`.
+
+**Overall**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.904 (0.874 to 0.931) | 0.952 (0.929 to 0.971) | +0.048 (+0.021 to +0.076) |
+| Moderate flagged | 0.652 (0.617 to 0.684) | 0.719 (0.686 to 0.755) | +0.067 (+0.041 to +0.095) |
+| Specificity on Normal/Mild | 0.879 (0.866 to 0.892) | 0.880 (0.865 to 0.892) | +0.001 (−0.008 to +0.009) |
+| PPV | 0.631 (0.601 to 0.659) | 0.651 (0.623 to 0.678) | +0.021 (+0.005 to +0.038) |
+| False flags per study | 2.32 (2.09 to 2.54) | 2.30 (2.06 to 2.56) | −0.02 (−0.18 to +0.14) |
+| Severe called Normal/Mild | 0.096 (0.069 to 0.126) | 0.048 (0.029 to 0.071) | −0.048 (−0.076 to −0.021) |
+
+**Spinal canal**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.871 (0.771 to 0.952) | 0.968 (0.919 to 1.000) | +0.097 (0.000 to +0.203) |
+| Moderate flagged | 0.683 (0.590 to 0.767) | 0.808 (0.731 to 0.878) | +0.125 (+0.037 to +0.213) |
+| Specificity on Normal/Mild | 0.959 (0.947 to 0.970) | 0.954 (0.942 to 0.966) | −0.005 (−0.015 to +0.006) |
+| PPV | 0.698 (0.627 to 0.765) | 0.706 (0.642 to 0.764) | +0.008 (−0.049 to +0.065) |
+| False flags per study | 0.18 (0.14 to 0.23) | 0.20 (0.15 to 0.26) | +0.02 (−0.03 to +0.07) |
+| Severe called Normal/Mild | 0.129 (0.048 to 0.229) | 0.032 (0.000 to 0.081) | −0.097 (−0.203 to 0.000) |
+
+**Left foramen**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.964 (0.909 to 1.000) | 0.929 (0.855 to 0.984) | −0.036 (−0.089 to 0.000) |
+| Moderate flagged | 0.616 (0.544 to 0.681) | 0.682 (0.622 to 0.745) | +0.067 (+0.009 to +0.126) |
+| Specificity on Normal/Mild | 0.876 (0.856 to 0.896) | 0.887 (0.866 to 0.908) | +0.011 (−0.006 to +0.029) |
+| PPV | 0.594 (0.538 to 0.652) | 0.633 (0.578 to 0.693) | +0.039 (0.000 to +0.080) |
+| False flags per study | 0.49 (0.41 to 0.57) | 0.44 (0.36 to 0.52) | −0.04 (−0.11 to +0.02) |
+| Severe called Normal/Mild | 0.036 (0.000 to 0.091) | 0.071 (0.016 to 0.145) | +0.036 (0.000 to +0.089) |
+
+**Right foramen**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.917 (0.843 to 0.981) | 0.917 (0.845 to 0.981) | 0.000 (−0.065 to +0.068) |
+| Moderate flagged | 0.637 (0.574 to 0.703) | 0.611 (0.546 to 0.678) | −0.027 (−0.082 to +0.027) |
+| Specificity on Normal/Mild | 0.884 (0.862 to 0.904) | 0.915 (0.896 to 0.933) | +0.031 (+0.012 to +0.050) |
+| PPV | 0.625 (0.570 to 0.680) | 0.689 (0.627 to 0.746) | +0.064 (+0.017 to +0.110) |
+| False flags per study | 0.45 (0.37 to 0.53) | 0.33 (0.26 to 0.40) | −0.12 (−0.20 to −0.04) |
+| Severe called Normal/Mild | 0.083 (0.019 to 0.157) | 0.083 (0.019 to 0.155) | 0.000 (−0.068 to +0.065) |
+
+**Left subarticular**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.898 (0.843 to 0.944) | 0.953 (0.905 to 0.991) | +0.055 (0.000 to +0.108) |
+| Moderate flagged | 0.699 (0.641 to 0.758) | 0.784 (0.734 to 0.835) | +0.086 (+0.034 to +0.138) |
+| Specificity on Normal/Mild | 0.820 (0.795 to 0.845) | 0.804 (0.776 to 0.831) | −0.016 (−0.038 to +0.005) |
+| PPV | 0.618 (0.571 to 0.663) | 0.619 (0.574 to 0.663) | +0.002 (−0.027 to +0.029) |
+| False flags per study | 0.63 (0.54 to 0.72) | 0.69 (0.59 to 0.79) | +0.06 (−0.02 to +0.13) |
+| Severe called Normal/Mild | 0.102 (0.056 to 0.157) | 0.047 (0.009 to 0.095) | −0.055 (−0.108 to 0.000) |
+
+**Right subarticular**
+
+| | E1 | E2 | E2 − E1 |
+|---|---|---|---|
+| Severe flagged | 0.895 (0.841 to 0.944) | 0.970 (0.938 to 0.993) | +0.075 (+0.034 to +0.123) |
+| Moderate flagged | 0.642 (0.585 to 0.700) | 0.756 (0.703 to 0.807) | +0.114 (+0.065 to +0.163) |
+| Specificity on Normal/Mild | 0.833 (0.803 to 0.859) | 0.812 (0.779 to 0.840) | −0.021 (−0.043 to 0.000) |
+| PPV | 0.649 (0.597 to 0.701) | 0.653 (0.606 to 0.698) | +0.003 (−0.025 to +0.032) |
+| False flags per study | 0.57 (0.48 to 0.67) | 0.64 (0.54 to 0.75) | +0.07 (+0.00 to +0.14) |
+| Severe called Normal/Mild | 0.105 (0.056 to 0.159) | 0.030 (0.007 to 0.062) | −0.075 (−0.123 to −0.034) |
+
+Severe labels called Normal/Mild: 42 of 438 with E1 and 21 with E2, a difference of −21 (95% CI −34 to −9). By condition (E1 / E2): canal 8 / 2, left foramen 2 / 4, right foramen 5 / 5, left subarticular 13 / 6, right subarticular 14 / 4. The conditions were not adjusted for multiple comparisons, and the counts are small.
