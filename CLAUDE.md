@@ -74,6 +74,10 @@ Plan `docs/rsna_hidden_test_plan.md`, **signed off by the PI (19 Dec 2026)**. It
 
 **Amendment 2** (Objective 7, `docs/objective7_plan.md`), **signed off by the PI (22 Dec 2026)**, as committed at c789661: two more exploratory late submissions on the nnU-Net arm, S5 = E2 (three ViT-S/16 seeds, frozen T, averaged) and S6 = E3 (three B4 + three ViT, averaged), S5 scored before S6 is sent. S5 vs S4 is the like-for-like architecture comparison; no single-ViT submissions. Notebook `notebooks/kaggle_hidden_test_submit_o7.ipynb` (Kaggle `kaggle-hidden-test-submit-o7`, package 2d9071b, timm 1.0.22, `original` image pinning, asserts image `fc720c15…`); one notebook version per submission, `SUBMIT` the only change. Rehearsal: rule (a) exact on GPU, rule (d) 22 / 22, runtime about 4.4 h with start-up; example-study test passed (v1). Its start-up (input searches over `train_images`) takes about 1 h.
 
+## Mac feasibility check (protocol v6 intention)
+
+`docs/mac_feasibility.md`: 3-study test done and accepted (23 Dec 2026); rules for the 20-study MPS check committed before it is run. Start it only when the PI says the Mac has been restarted. Work folder `~/pahs-mac-feasibility` (own environment, outside the repo; never use the project `.venv` for it). Stage 2 on MPS: `scripts/predict_hidden_device.py`; the frozen scripts stay unchanged.
+
 ## Decisions made
 
 - **Task 3 CIs (PI, 6 Dec 2026).** All point estimates reproduce the manuscript exactly. The manuscript CIs came from a different bootstrap run: the published LumbarNet-25 `evaluate.py` (seed 42) gives macro QWK 0.279–0.362 against the manuscript's 0.282–0.365, and our `bootstrap.py` matches `evaluate.py` exactly. The PI signed off on the point estimates; CI checks accept manuscript values ±0.01 (`CI_TOLERANCE`). He may correct the CIs in the PLOS ONE revision.
