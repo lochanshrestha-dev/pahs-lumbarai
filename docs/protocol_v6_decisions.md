@@ -36,3 +36,9 @@ Requested by the PI with the decision; report only. From the six saved validatio
 - The ViT arm differs from the B4 arm in both the encoder and the peak learning rate.
 - These figures are optimistic in absolute terms: validation also chose each model's stopping epoch, and the temperatures used in E1 and E2 were fitted on it.
 - E2 − B4 combines two changes, the ViT arm and averaging three models. E2 − E1 holds the averaging constant.
+
+## 23 Dec 2026, second note: the comparator (PI, Dr. Lochan Shrestha)
+
+**Decision.** The main PAHS comparator is **E1** (the three EfficientNet-B4 nnU-Net seeds, each with its frozen temperature, scaled probabilities averaged), with the **single-B4 seed mean reported beside it**. This replaces "the single EfficientNet-B4" as the pre-specified comparator in the first 23 Dec note above; that note is left as written. The rest of it stands: E2 is the intended grader, whatever S6 scores, subject to the feasibility check on PAHS hardware, and this is an intention, not an adoption.
+
+**What was known when this was recorded:** S6 had not been submitted or scored. S1–S5 and the validation table above were known. The Severe-miss and cross-fitted threshold analyses the PI asked for in the same message had not been run.
