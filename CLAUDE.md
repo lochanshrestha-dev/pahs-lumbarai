@@ -6,6 +6,10 @@ Two-stage lumbar MRI grading: Stage 1 nnU-Net (trained on SPIDER) finds discs, S
 
 **Protocol status at PAHS (23 Dec 2026):** the amendment (protocol v6) was submitted to PAHS-IRC on 23 December 2026 and is awaiting a decision. **Protocol v5 stays in force at PAHS until it is approved.**
 
+Protocol v6 finalized by the PI on 23 December 2026. It is an amendment awaiting PAHS-IRC approval (registration no. 10620261372). v5 stays in force for PAHS patients and data until the IRC approves v6.
+
+**Funding (PI, 23 Dec 2026):** the study is self-funded and no grant is being applied for. This supersedes the grant mentions in `docs/handover_phase1.md` and protocol v5, which are left as written.
+
 ## Hard rules (protocol v5; never change quietly)
 
 The values live in `src/pahs_lumbarai/constants.py`. If data or code seem to contradict one, stop and ask the PI.
