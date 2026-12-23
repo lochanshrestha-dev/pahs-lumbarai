@@ -234,3 +234,5 @@ So the P1–F2 reference contains these code changes. The run-to-run variation o
 - S5 (E2): private 0.525510, public 0.435575. S6 (E3): private 0.538049, public 0.453875. Beside them, S4 (E1): private 0.603319, public 0.515554.
 - The PI's intention to propose E2 for PAHS was recorded before S6 was submitted (`protocol_v6_decisions.md`), and does not depend on S6.
 - *Left:* Task 7, the write-up (`docs/objective7_report.md`).
+
+**23 Dec 2026: rounding (PI).** Where a rounded figure in the 21 Dec Task 5 record above differs by 0.001 from `objective7_report.md`, the report takes precedence. The report's figures are rounded once, from the saved tables in `outputs/objective7_task5/` (e.g. ViT L4–L5 QWK 0.623498…: 0.623 in the report, 0.624 above). The tables are unchanged, and the record above is left as written.
