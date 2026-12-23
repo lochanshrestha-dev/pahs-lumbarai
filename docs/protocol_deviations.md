@@ -47,3 +47,7 @@ The Dice condition was not met: boundary surface Dice on held-out SPIDER was 0.8
 **Consequence.** The ViT and the ensembles are never evaluated on our 296-study test split, which was used once in Phase 2 Task 6 and stays closed. Their results are validation results, plus late submissions on the RSNA hidden test under a dated amendment to `rsna_hidden_test_plan.md`. Section 6.2's "loss and ensemble ablations" are therefore reported on validation and on the hidden test, not on our test split.
 
 **Reporting.** The paper states that step 5 ran after the test evaluation, on the nnU-Net arm, and that its results don't enter the H1 / H2 analysis.
+
+## Reporting to PAHS-IRC
+
+**23 Dec 2026.** Both deviations were reported to PAHS-IRC by the PI on 23 December 2026, together with the amendment request (registration no. 10620261372).

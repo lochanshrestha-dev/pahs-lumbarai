@@ -4,6 +4,8 @@ PI: Dr. Lochan Shrestha (radiologist, PAHS, Nepal). He reviews results and signs
 
 Two-stage lumbar MRI grading: Stage 1 nnU-Net (trained on SPIDER) finds discs, Stage 2 EfficientNet-B4 grades crops. Baseline to beat is LumbarNet-25 (macro QWK 0.326). Full background, protocol rules and the Phase 1 task list are in `docs/handover_phase1.md`; the protocol itself is `docs/PAHS-LumbarAI_Protocol_v5.md`, the Phase 2 plan `docs/phase2_plan.md`. Read it before starting a new task.
 
+**Protocol status at PAHS (23 Dec 2026):** the amendment (protocol v6) was submitted to PAHS-IRC on 23 December 2026 and is awaiting a decision. **Protocol v5 stays in force at PAHS until it is approved.**
+
 ## Hard rules (protocol v5; never change quietly)
 
 The values live in `src/pahs_lumbarai/constants.py`. If data or code seem to contradict one, stop and ask the PI.
