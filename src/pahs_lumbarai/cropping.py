@@ -9,6 +9,9 @@ Three new Stage 2 sources, laid out like the Task 7 bundles (slices.STACKS):
 * ``nnunet_lowres`` (arm 3L): the Task 7 nnU-Net crop reduced to arm 1's pixel size and
   enlarged back to out_px.
 
+Amendment 1 (signed 23 Dec 2026) adds ``uncropped_nnslices`` (arm 1S): arm 1's whole-image
+view at exactly arm 3's slices (scripts/make_cropping_1s.py).
+
 Arms 1 and 2 share one slice selection (``place``), so they differ only in the in-plane
 view. Positions are in patient millimetres, LPS axes: +x left, +y posterior, +z superior.
 """
@@ -23,6 +26,7 @@ from .coords_crops import neighbour_indices, sample_square
 
 UNCROPPED, NAIVE, LOWRES = "uncropped", "naive", "nnunet_lowres"
 ARMS = (UNCROPPED, NAIVE, LOWRES)
+UNCROPPED_NN = "uncropped_nnslices"       # arm 1S, amendment 1
 
 
 # ---------------------------------------------------------------- naive position
@@ -172,22 +176,28 @@ def window_on_whole(x, y, rows, cols, spacing, half_mm, out_px):
 STACK_NAMES = {"sag_t2_mid": "Midline sagittal T2", "sag_t1_left": "Left sagittal T1",
                "sag_t1_right": "Right sagittal T1", "ax_t2": "Axial T2"}
 ROW_NAMES = {UNCROPPED: "1 uncropped", NAIVE: "2 naive", "nnunet": "3 nnU-Net", LOWRES: "3L low detail"}
+ROW_NAMES_1S = {UNCROPPED_NN: "1S whole, arm 3 slices", UNCROPPED: "1 uncropped", "nnunet": "3 nnU-Net",
+                LOWRES: "3L low detail"}
 
 
-def study_sheet(study: int, images: dict, boxes: dict, reasons: dict, path):
+def study_sheet(study: int, images: dict, boxes: dict, reasons: dict, path, row_names=None,
+                box_arm=UNCROPPED, note="Red box on row 1: the window that row 2 shows. Arms 1 and 2 use "
+                "the same slice.", labels=None):
     """One page per study: four blocks (stacks), rows = arms, columns = levels, centre
     slice of each stack. images/reasons: {(arm, stack, level): array / text}; boxes:
-    {(stack, level): (x0, y0, side)}, arm 2's window drawn on arm 1's image."""
+    {(stack, level): (x0, y0, side)}, a crop's window drawn on ``box_arm``'s image. labels:
+    optional {(arm, stack, level): text}, written in the corner of the image."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
 
-    arms = list(ROW_NAMES)
+    row_names, labels = row_names or ROW_NAMES, labels or {}
+    arms = list(row_names)
     fig = plt.figure(figsize=(17, 15))
     head, body = fig.subfigures(2, 1, height_ratios=[0.03, 1])
-    head.text(0.5, 0.4, f"Study {study} (validation). Centre slice of each stack. Red box on row 1: "
-                 "the window that row 2 shows. Arms 1 and 2 use the same slice.", fontsize=12, ha="center")
+    head.text(0.5, 0.4, f"Study {study} (validation). Centre slice of each stack. {note}",
+              fontsize=12, ha="center")
     for b, (stack, sub) in enumerate(zip(T.STACKS, body.subfigures(2, 2, wspace=0.02, hspace=0.02).ravel())):
         sub.suptitle(STACK_NAMES[stack], fontsize=11)
         axes = sub.subplots(len(arms), len(LEVELS), gridspec_kw=dict(wspace=0.03, hspace=0.03, top=0.9,
@@ -203,14 +213,18 @@ def study_sheet(study: int, images: dict, boxes: dict, reasons: dict, path):
                             va="center", fontsize=7, wrap=True, transform=ax.transAxes)
                 else:
                     ax.imshow(im, cmap="gray", vmin=0, vmax=255)
-                    if arm == UNCROPPED and (stack, lv) in boxes:
+                    if (arm, stack, lv) in labels:
+                        ax.text(0.03, 0.97, labels[(arm, stack, lv)], color="yellow", fontsize=7, ha="left",
+                                va="top", transform=ax.transAxes,
+                                bbox=dict(fc="black", ec="none", pad=1))
+                    if arm == box_arm and (stack, lv) in boxes:
                         x0, y0, side = boxes[(stack, lv)]
                         ax.add_patch(Rectangle((x0, y0), side, side, fill=False, ec="red", lw=1.1))
                         ax.set_xlim(-0.5, im.shape[1] - 0.5), ax.set_ylim(im.shape[0] - 0.5, -0.5)
                 if i == 0:
                     ax.set_title(lv.replace("_", "-").upper(), fontsize=9)
                 if j == 0:
-                    ax.set_ylabel(ROW_NAMES[arm], fontsize=8)
+                    ax.set_ylabel(row_names[arm], fontsize=8)
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=110)
     plt.close(fig)

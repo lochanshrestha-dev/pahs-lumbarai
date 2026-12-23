@@ -158,3 +158,50 @@ def test_there_is_no_test_option(tmp_path):
     r = run(ROOT / "configs/phase1.yaml", tmp_path, "--test")
     assert r.returncode == 2 and "unrecognized arguments" in r.stderr
     assert "allow_test" not in (ROOT / "scripts/make_cropping_stacks.py").read_text()
+
+
+def test_arm_1s_end_to_end(tmp_path):
+    """Amendment 1: whole images at arm 3's slices; a wrong slice, or a changed arm 3, fails."""
+    build_trainval(tmp_path)
+    cfg_f, out = tmp_path / "cfg.yaml", tmp_path / "out"
+    cf = tmp_path / "lumbardisc/train_label_coordinates.csv"
+    c = pd.read_csv(cf)
+    sub = c[c.condition.str.contains("Subarticular")]
+    extra = [sub[sub.level == "L3/L4"].assign(level=lv) for lv in ("L1/L2", "L2/L3")]
+    extra.append(sub[sub.level == "L4/L5"].assign(level="L5/S1"))
+    pd.concat([c, *extra], ignore_index=True).to_csv(cf, index=False)
+    assert run(cfg_f, tmp_path).returncode == 0
+
+    def run_1s():
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/make_cropping_1s.py"), "--config", str(cfg_f),
+                            "--limit", "50"], capture_output=True, text=True, cwd=tmp_path)
+        return r, r.stdout[-4000:] + r.stderr[-3000:]
+    r, log = run_1s()
+    assert r.returncode == 0 and "MISMATCH" not in r.stdout, log
+    res, t7 = out / "level_stacks_m30_cropping_1s", out / "level_stacks_m30"
+    man = pd.read_csv(res / "stack_manifest.csv")
+    three = pd.read_csv(t7 / "stack_manifest.csv").query("source == 'nnunet'")
+    k = ["study_id", "level", "stack"]
+    j = man.merge(three, on=k, suffixes=("", "_3"), validate="1:1")
+    assert len(j) == len(man) == len(three) and set(man.source) == {C.UNCROPPED_NN}
+    assert (j.status == j.status_3).all() and (j.slice_indices.dropna() == j.slice_indices_3.dropna()).all()
+    assert len(list((res / "sheets").glob("*.png"))) > 0
+
+    # arm 3's crops now come from other slices than its manifest says: the recut must catch it
+    f = next((t7 / "stacks").glob("*.npz"))
+    good = dict(np.load(f))
+    key = next(k for k in good if k.endswith("sag_t2_mid__nnunet"))
+    np.savez_compressed(f, **{**good, key: np.roll(good[key], 1, axis=0)})
+    r, log = run_1s()
+    assert r.returncode == 1 and "[MISMATCH] Arm 3's crops cut again" in r.stdout, log
+    np.savez_compressed(f, **good)
+
+    # a manifest that is not the one Task 1 used
+    mf = t7 / "stack_manifest.csv"
+    mf.write_text(mf.read_text() + "\n")
+    r, log = run_1s()
+    assert r.returncode == 1 and "[MISMATCH] Arm 3 manifest" in r.stdout, log
+
+
+def test_arm_1s_has_no_test_option():
+    assert "allow_test" not in (ROOT / "scripts/make_cropping_1s.py").read_text()
