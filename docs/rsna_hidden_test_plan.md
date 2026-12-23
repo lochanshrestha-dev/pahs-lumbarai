@@ -227,7 +227,7 @@ The scripts it runs add their own stops: the nnU-Net model hashes, the signed fr
 | 19 Dec 2026 (sent 16:27 UTC, scored by 20 Dec) | S2 (s43) | e733fbd (notebook as 915b611) | `kaggle-hidden-test-submit` v2 | complete | 0.561134 | 0.647077 |
 | 20 Dec 2026 (sent 01:34 UTC, scored by 05:40 UTC) | S3 (s44) | e733fbd (notebook as 50cdbcf) | `kaggle-hidden-test-submit` v3 | complete | 0.554025 | 0.648926 |
 | 20 Dec 2026 (sent 05:55 UTC, scored by 20 Dec) | S4 (avg, exploratory) | e733fbd (notebook as 7db085a) | `kaggle-hidden-test-submit` v4 | complete | 0.515554 | 0.603319 |
-| 22 Dec 2026 (sent 15:13 UTC) | S5 (E2, exploratory, Amendment 2) | 2d9071b (notebook as f286d0e) | `kaggle-hidden-test-submit-o7` v2 | pending | | |
+| 22 Dec 2026 (sent 15:13 UTC, scored by 03:41 UTC on 23 Dec) | S5 (E2, exploratory, Amendment 2) | 2d9071b (notebook as f286d0e) | `kaggle-hidden-test-submit-o7` v2 | complete | 0.435575 | 0.525510 |
 
 ## Hidden-test results (20 Dec 2026)
 
@@ -306,3 +306,13 @@ SD is the sample SD across the three seeds (n − 1). It shows seed-to-seed vari
 **Submission log (Amendment 2):** entries go in the table above, as S5 / S6.
 
 **Sign-off (Amendment 2):** **Signed off by the PI, Dr. Lochan Shrestha, 22 December 2026. Amendment as committed at c789661; any later change is a new, dated amendment.**
+
+## Amendment 2 results
+
+Kaggle does not record when a submission was scored; "scored by" in the log is when the score was first seen.
+
+**S5 (E2, three ViT-S/16 seeds averaged; exploratory, second look):** private **0.525510**, public 0.435575 (RSNA weighted log loss, lower is better).
+
+- **Against S4 (E1, three B4 seeds averaged; private 0.603319, public 0.515554):** S5 is lower by 0.077809 on the private and 0.079979 on the public studies. The ViT arm differs from the B4 arm in both the encoder and the peak learning rate (6.25e-5 against 3e-4), so this is the effect of the two together, not of the encoder alone. No CI is possible, because the labels never reach us.
+- **Against the S1–S3 primary mean (private 0.6533):** lower by 0.1278, but this sets a three-seed average against the mean of single-seed scores. The top three teams scored 0.389–0.391.
+- **Equivalent places — SUPPLEMENT ONLY, not for the abstract or main text.** Counted as for S1–S4 (1,874 teams, Kaggle's rank-0 baseline row left out): S5 private 137, public 54 (S4 818 and 735).
