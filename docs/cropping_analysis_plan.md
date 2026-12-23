@@ -1,0 +1,149 @@
+# Plan: cropping vs localization (protocol Section 6.2)
+
+**Signed by the PI, Dr. Lochan Shrestha, 23 December 2026.**
+
+For the public-data paper (Journal of Imaging Informatics in Medicine). Public RSNA LumbarDISC data only.
+
+**When this was run.** This analysis is planned and run **after** the test evaluation of 17 Dec 2026. The scores of arms 3 and 4 and of LumbarNet-25 are already known, on validation and on test. Only arms 1, 2 and 3L are unknown. It is exploratory and unadjusted (protocol Section 5), changes no earlier decision, and the paper must say all of this.
+
+## Question
+
+How much of the gain over the single-stage model comes from cropping to the disc, and how much from the rest of the new setup?
+
+On validation, macro QWK is 0.274 for LumbarNet-25 (one model) and 0.477 for the nnU-Net arm (mean of three seeds), a gain of 0.203. Arm 1 splits that gain in two:
+- **Cropping part** = arm 3 − arm 1.
+- **The rest** = arm 1 − LumbarNet-25.
+
+## Data
+
+Train (1,383 studies) and validation (296 studies, 7,286 labels), fixed split. **The 296-study test set and the RSNA hidden test stay closed.** No script in this analysis passes `allow_test=True`.
+
+## Arms
+
+| Arm | In-plane view | Position comes from | Runs |
+|---|---|---|---|
+| 1. Uncropped | whole image, padded to a square | nothing | new, 3 seeds |
+| 2. Naive crop | ±30 mm | average position in training data | new, 3 seeds |
+| 3. nnU-Net crop | ±30 mm | the patient's own disc, found automatically | reused (Phase 2 Task 5) |
+| 4. Coordinate crop | ±30 mm | the patient's own disc, from RSNA coordinates | reused (Phase 2 Task 4, dwce) |
+| 3L. Low-detail nnU-Net crop | ±30 mm, at arm 1's pixel size | as arm 3 | new, 3 seeds |
+
+Arms 1 and 2 use exactly the same slices, so they differ only in the in-plane view.
+
+**Why 3L.** Arm 1 loses fine detail as well as the crop (next section). Arm 3L takes the arm 3 crop, reduces it to arm 1's pixel size and enlarges it back to 128 pixels. Then 3L − 1 compares the localized crop with the whole image at equal detail, and 3 − 3L shows the effect of detail. 3L − 1 removes the detail difference, but not the slice-choice difference: arm 3L still uses the slices chosen from the patient's own disc.
+
+### Naive crop: definition, from training data only
+
+1. **Anchor:** the centre of the patient's sagittal series (T2 for canal and axial, T1 for the foramina; the other one if missing).
+2. **Offset:** for each output, the median distance in mm (left–right, front–back, head–foot) from that centre to the RSNA coordinate, over training studies. The 8 corner placeholders are left out.
+3. **Sagittal crop:** ±30 mm around anchor + offset, on the nearest slice, plus two slices each side.
+4. **Axial crop:** centred midway between the left and right subarticular points. The slice block is chosen by the existing Task 7 code and its 6 mm limit, using the median training disc angle for that level instead of the patient's.
+5. The offsets are frozen, with their SHA-256 recorded, before any validation crop is cut. Validation is not used to adjust them.
+
+I checked this on training coordinates only (sagittal, 1,336 to 1,382 per output):
+- The true point falls inside the naive window in 86 to 93% of cases, so the disc is usually in view.
+- It is within 16 mm head–foot, about half the distance between discs, in only 64 to 75%. In the rest, a neighbouring disc is often nearer the centre than the right one.
+- I chose mm rather than a percentage of the image height because it did better at the L5–S1 foramina (90% inside against 84%).
+
+## Kept the same
+
+EfficientNet-B4 with ImageNet weights, the same network and heads, dwce loss and class weights, AdamW at 3e-4 with the same warm-up and cosine schedule, batch 32, at most 60 epochs, rotation ±10° and intensity jitter only, early stopping on validation macro QWK (patience 10), seeds 42 / 43 / 44, 128 × 128 input with 5 slices, and the same training items and labels.
+
+## What cannot be kept the same
+
+| Difference | Size | Effect on interpretation |
+|---|---|---|
+| **Pixel size** | Crops: 0.47 mm. Uncropped: median 2.2 mm sagittal, about 1.5 mm axial | Arm 1 cannot see fine detail, so arm 3 − arm 1 mixes detail with position. Matching the detail would need about 600 pixels. By my estimate even 512 pixels needs about 70 GB at batch 32; a T4 has about 15 GB. Arm 3L addresses this. Arms 2, 3 and 4 share one pixel size |
+| **Slice choice** | Arms 3 and 4 use the patient's disc; arms 1 and 2 use training averages | Arm 3 − arm 1 and arm 3 − arm 2 include picking better slices, not only a better in-plane position |
+| **Axial slices are already aimed at discs** | Many axial scans are angled to each disc by the technologist | Arms 1 and 2 get some localization for free, so the value of localization may be underestimated |
+| **Same image for five levels** | In arm 1 a study's sagittal images are identical at all five levels | The level is given only as a label after the image features are pooled. The network was designed for crops, so arm 1 is not the best possible whole-image model |
+| **Learning rate and schedule** | Fixed when only crops were in use | They may suit crops better. They will not be retuned |
+| **Shrinking** | Arm 1 images are reduced about 3.5 times, with smoothing to avoid artefacts | A small processing difference; the crops are not smoothed this way |
+| **Rotation** | Turns around the crop centre, or around the whole image | In arm 1 the outer levels move further |
+| **Missing stacks** | nnU-Net 86, coordinates 86 of 5,920 validation stacks; arms 1 and 2 differ | Repeated on study-levels with all four stacks in every arm |
+| **Software** | Arms 3 and 4 ran on 16 Dec (torch 2.11.0) | Checked in Task 2 |
+
+**"The rest" is not only training.** LumbarNet-25 differs from arm 1 in many ways: 512-pixel input with the top and bottom 20% already removed, one composite image instead of separate sequence encoders with 5 slices, one prediction for all levels, batch 8, learning rate 3e-5, 35 epochs and a single seed. Arm 1 − LumbarNet-25 is the sum of all of these, and cannot be credited to any one.
+
+## Analysis
+
+Validation only. Seed means, 2,000 paired bootstrap resamples of studies (`bootstrap.paired_bootstrap`, seed 42).
+
+- **Reported for every arm:** macro QWK, QWK by level, Severe AUC, and pooled Severe sensitivity at the top grade with specificity beside it. LumbarNet-25 is shown beside them.
+- **Main comparison (one): arm 3 − arm 1, macro QWK.** nnU-Net is used because it is the automatic pathway.
+- **Secondary:** arm 1 − LumbarNet-25; arm 2 − arm 1 (narrowing the view); arm 3 − arm 2 (using the patient's own disc); arm 4 − arms 1 and 2 (the same with near-perfect positions); 3L − 1 and 3 − 3L.
+- **Share of the gain from the localized-crop input:** (arm 3 − arm 1) / (arm 3 − LumbarNet-25), with its bootstrap interval.
+
+### How the main result will be read
+
+The 0.04 margin is the protocol's Section 8 margin for a real QWK gain, set above seed noise.
+
+| Arm 3 − arm 1 | Reading |
+|---|---|
+| At least 0.04, interval above zero | The localized-crop input improves grading in this setup. This combines the crop, finer detail and slice choice |
+| Below 0.04, interval above zero | A small gain, no larger than retraining noise can produce |
+| Interval includes zero, upper end below 0.04 | Cropping adds little; the gain comes from the rest of the setup |
+| Interval includes zero, upper end 0.04 or more | Inconclusive |
+| Interval below zero | Cropping made grading worse in this setup |
+
+**Share.** We say "most of the gain comes from the localized-crop input" only if the whole interval of the share of the gain from the localized-crop input is above 50%, and "most comes from the rest" only if it is wholly below 50%. Otherwise: "both may contribute; the split is not resolved".
+
+**If the main result shows a gain, arm 3 − arm 2 says why** (same margin and interval rules):
+- **Arm 3 clearly better than arm 2:** finding the patient's own disc matters.
+- **Little difference (upper end below 0.04):** a fixed window does as well, and the gain is from the closer view, not from localization.
+- **Otherwise:** not resolved.
+
+"Cropping helps beyond added detail" is claimed only if 3L − 1 also has a gain of at least 0.04 with its interval above zero. Even then the gain includes slice choice, because 3L − 1 removes the detail difference but not the slice-choice difference.
+
+**Limits fixed now.** The intervals cover studies, not training runs, and there are three seeds per arm and one LumbarNet-25. Validation also set each model's stopping point, so all scores lean high. A run that fails or trains poorly is reported as it is, with no retuning and no extra seeds. No result is confirmed on the test set.
+
+## Tasks and checks
+
+1. **Build inputs (CPU).** Code, tests, frozen naive offsets, and the new image sets for train and validation. *Check:* no test study touched; arms 1 and 2 use identical slices; every study-level has a stack or a typed failure; the PI reviews sheets for 20 random validation studies.
+2. **Smoke run (GPU).** *Check:* the usual Phase 2 checks, plus the software check below.
+   - **Software check, fixed before running.** The nnU-Net arm (arm 3), seed 42, is restarted on a T4 with all the training data and the current code, and stopped after step 100 of the first epoch. The training losses at steps 0, 20, 40, 60, 80 and 100, printed to 4 decimals, must equal the 16 Dec log: 2.2822, 1.6721, 1.3657, 1.3699, 1.7334, 1.3598.
+   - **Pass: all six are identical as printed. Tolerance: zero.** The log keeps only 4 decimals, so that is the finest comparison possible.
+   - **Why zero.** The training code forces deterministic GPU operations, and in Phase 2 the EfficientNet-B4 repeated its losses exactly from the same seed. Any difference would mean the software or hardware now behaves differently from the reused runs.
+   - **If any value differs, it fails: stop and report to the PI, with no training.** The tolerance is not changed afterwards.
+3. **Training (GPU).** *Check:* all runs finish, 7,286 labels each, no missing values.
+4. **Comparison (CPU).** *Check:* arms 3 and 4 reproduce 0.477 and 0.552, and LumbarNet-25 0.274.
+5. **Report** for the PI's signature.
+
+## GPU hours
+
+Phase 2 runs took 0.7 to 1.7 T4-hours each (about 1.9 minutes per epoch, two runs at a time).
+
+| | Expected T4-hours | At most (all 60 epochs) |
+|---|---|---|
+| Smoke run | 0.5 | 0.5 |
+| Arms 1 and 2 (6 runs) | 5 to 8 | 11.5 |
+| **Total, four arms** | **about 6 to 9** | **12** |
+| Arm 3L (3 runs) | 2.5 to 4 | 6 |
+| **Total with 3L** | **about 8 to 13** | **18** |
+
+Two runs share a Kaggle session, so session time is roughly half. This fits in one week of the free quota (about 30 hours). Everything runs on Kaggle, so the block on file downloads does not affect it.
+
+## Hand segmentation for the localizer Dice check
+
+**This waits until the Kaggle download block ends** (about 14:10 on Saturday 26 December 2026), because it needs image files on the PI's Mac. The block is not worked around.
+
+A separate, small check, also from Section 6.2: does the SPIDER-trained nnU-Net outline LumbarDISC as well as it outlined SPIDER (0.904 vertebrae, 0.855 discs)?
+
+- **Number: 10 studies, one sagittal T2 series each.** The question is whether mean Dice clears 0.80 for vertebrae and 0.75 for discs, the limits already set for PAHS. If Dice varies between studies with an SD of 0.10 (the upper end assumed in protocol v6), the 95% interval is ±0.07 with 10 studies, ±0.08 with 8 and ±0.10 with 6. If LumbarDISC scores like SPIDER, 6 would be borderline, 8 just enough, and 10 leaves a little room.
+- **Picking them.** Validation studies only, sorted by ID, then `random.Random(44).sample(ids, 10)`, drawn after signing. None is excluded for being difficult or for a level shift. A study with no readable sagittal T2 is replaced by the next in the same random order, and this is reported.
+- **What to outline.** L1 to L5 and the five discs, on every slice, following SPIDER's convention. The localizer's vertebra masks include the posterior elements, not only the bodies, so yours must too. The canal is left out to save time.
+- **Blinding.** From scratch, without seeing the nnU-Net result. The report states how many of the 10 the PI had already seen with nnU-Net labels. They are not excluded.
+- **Files.** Images and masks are kept out of the repository.
+- **Your time: about 1 hour per study, 10 hours in all.** This is my estimate, not a measurement; 45 to 75 minutes is plausible. The PI times one practice study from the training set first, and the 10 follow. If it takes much longer, we revise this before the 10 are drawn.
+- **Scoring.** Mean Dice per structure, with 95% intervals. It is reported with levels as labelled, and again with levels matched, because one miscounted study would score near zero. Ten studies cannot measure how often levels are miscounted (the QC found it in 5 of 100 studies).
+- **Limits.** One reader, no repeat reading, T2 only.
+
+## PI decisions (23 December 2026)
+
+1. **Arm 3L** is a required arm.
+2. **Main comparison:** arm 3 − arm 1.
+3. **Hand segmentation:** 10 studies, after the PI has timed one practice study from the training set.
+
+## Sign-off
+
+Signed by the PI, Dr. Lochan Shrestha, 23 December 2026.
