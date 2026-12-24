@@ -171,3 +171,32 @@ Both are on validation, from `kaggle-cropping-task1` v1 (commit 73d263d), before
 
 1. **Axial slice mismatch.** Arms 1 and 2 have the same centre axial slice as arm 3 in only 154 of the 1,340 study-levels where both have an axial stack (11%; 8 to 14% by level). Where both use the same series (1,288), their level centres are a median of 9.6 mm apart in height. Slice choice may therefore be a large part of arm 3 − arm 1, and arm 3L does not remove it.
 2. **Missing axial stacks.** Arms 1 and 2 lack an axial stack in **125 of 1,480** study-levels, against **58 of 1,480** in arm 3. All 125 are "no axial coverage"; the 58 are 56 "no axial coverage" and 2 "no disc found". The planned repeat on study-levels with all four stacks in every arm covers this.
+
+## Failed runs: PI clarification, 24 December 2026, before any training
+
+This clarifies "a run that fails or trains poorly is reported as it is, with no retuning and no extra seeds".
+
+1. **Poor score or NaN loss.** If a run finishes but scores poorly, or its loss becomes NaN, it stands as it is. No retry. Non-finite predictions count as a model failure in the same way.
+2. **Technical stop.** If a run stops for a technical reason unrelated to the model (session killed, disk full, GPU or network error), it is recorded and reported to the PI. With his approval, the same seed may be restarted from the beginning with identical code, image and settings. That run's validation scores are not looked at before he decides.
+3. **Time-out only.** If a session only reaches its time limit, the run is resumed from its saved checkpoint, and this is recorded.
+4. **Fewer than three finished runs.** If an arm ends with fewer than three finished runs, it is reported with the seeds it has, and the report says so clearly. Its comparisons are then descriptive only and cannot support a claim of a gain or of no gain. A checkpoint saved before the failure is not used as that seed's result.
+
+*How it is applied (implementation):* `scripts/cropping_train.py` neither prints nor reports any score of a run that did not finish, and it retries nothing.
+
+## Task 2 result: smoke run passed, recorded 24 December 2026, before any training
+
+`kaggle-cropping-smoke`, commit 6e16280, two Tesla T4s. Version 1 ran on 23 December. Version 2 ran on 24 December to record the image ID, which version 1 did not print. It was pinned to Kaggle's "original" image, that of the notebook's first version.
+
+| Step | 16 Dec | Version 1 | Version 2 |
+|---|---|---|---|
+| 0 | 2.2822 | 2.2822 | 2.2822 |
+| 20 | 1.6721 | 1.6721 | 1.6721 |
+| 40 | 1.3657 | 1.3657 | 1.3657 |
+| 60 | 1.3699 | 1.3699 | 1.3699 |
+| 80 | 1.7334 | 1.7334 | 1.7334 |
+| 100 | 1.3598 | 1.3598 | 1.3598 |
+
+- **Software check passed** in both versions, with zero tolerance.
+- **The Phase 2 smoke checks passed** in both versions for arms 1, 1S, 2, 3L and 3. The logged losses and epoch results of the two versions are the same.
+- **Image (version 2):** `gcr.io/kaggle-gpu-images/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf`
+- **Versions, the same in both:** torch 2.11.0+cu130, CUDA 13.0, timm 1.0.30, numpy 2.1.3, Python 3.13.16, GPU driver 580.178.04. The 16 December run logged the same torch, numpy and Python; it did not log timm, the driver or the image.
