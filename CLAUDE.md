@@ -24,13 +24,14 @@ Public-data paper for the Journal of Imaging Informatics in Medicine. RSNA Lumba
 - Its Task 1 (inputs for arms 1, 2 and 3L) passed all 9 automatic checks: `kaggle-cropping-task1` v1, 73d263d. **The PI reviewed all 20 sheets and passed them (23 Dec 2026)** (`outputs/cropping_task1/review/sheets/`, local only).
 - Amendment 1 (arm 1S: whole images at arm 3's slices), `docs/cropping_analysis_amendment1.md`, **signed by the PI (23 Dec 2026)**. Secondary and exploratory. "Cropping helps beyond added detail" is now decided by 3L − 1S; 3L − 1 is still reported.
 - Arm 1S is built: `kaggle-cropping-1s` v1, 66c9b89, all 9 automatic checks passed (33,234 stacks, 0 differences from arm 3's slices). **The PI reviewed the 5 arm 1S sheets and passed them (23 Dec 2026)** (`outputs/cropping_1s/review/sheets/`, local only).
+- Its Task 2 (smoke run) **PASSED** (23 Dec 2026): `kaggle-cropping-smoke` v1, 6e16280, T4 x2. Arm 3 seed 42 gave all six 16 Dec losses exactly (zero tolerance), and the Phase 2 smoke checks passed for arms 1, 1S, 2, 3L and 3. torch 2.11.0+cu130 and numpy 2.1.3 as on 16 Dec; timm 1.0.30 (not logged on 16 Dec). Local copy: `outputs/cropping_smoke/`.
 
 **Open tasks**
-1. Cropping Task 2, smoke run. The pass criterion is in the plan: zero tolerance. If it fails, stop and report, with no training. If it passes, also stop: training needs the PI's go-ahead.
-2. Cropping Tasks 3 to 5: training, comparison, report.
+1. Cropping Task 3, training: 12 runs (arms 1, 2, 3L and 1S, seeds 42 / 43 / 44). Not started; needs the PI's go-ahead.
+2. Cropping Tasks 4 and 5: comparison, report.
 3. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
 
-**Next step:** the smoke run. No training, for any arm, before the PI's go-ahead.
+**Next step:** the PI's go-ahead for training. No training, for any arm, before it.
 
 ## PAHS study
 
@@ -91,7 +92,7 @@ On this Mac there is no `kaggle` command. Use the API from the system Python: `p
 
 **Download block:** Kaggle refuses competition file downloads for this account until about 14:10 on Sat 26 Dec 2026 (Nepal time). It affects both sessions. Don't work around it: no other account, no MIRA copy, no different studies.
 
-Local check: `.venv/bin/python -m pytest -q` (synthetic data, no downloads; 286 passed, 1 skipped (nnunetv2 not installed) on 23 Dec 2026). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
+Local check: `.venv/bin/python -m pytest -q` (synthetic data, no downloads; 295 passed, 1 skipped (nnunetv2 not installed) on 23 Dec 2026). `tests/reference_lumbarnet25.py` holds verbatim copies of the old LumbarNet-25 functions; don't edit them to make tests pass.
 
 Local test environment (project `.venv`, gitignored), set up 20 Dec 2026:
 ```
