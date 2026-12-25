@@ -138,7 +138,7 @@ tests/                unit tests, with the original LumbarNet-25 functions as re
 
 ## Model weights
 
-No model weights are in this repository. Only the SPIDER-trained localizer (Stage 1) will be shared. The grading weights (Stage 2) will not be shared.
+No model weights are in this repository, and none will be shared. The localizer can be retrained from this code and SPIDER, and the grading models from this code and LumbarDISC.
 
 ## Licence
 
