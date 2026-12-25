@@ -97,3 +97,16 @@ Use the saved crop sets already on Kaggle. No competition file is downloaded to 
 ## Sign-off
 
 **Signed off by the PI, Dr. Lochan Shrestha, 25 December 2026.**
+
+## Task 3 file hashes (recorded 25 December 2026, before Task 4)
+
+Kaggle notebook `kaggle-crossed-task3` version 1, commit 0a1a9aa. SHA-256 of each `predictions.csv`. C and D have not been scored.
+
+| Combination | Seed | SHA-256 |
+|---|---|---|
+| C | 42 | `7f8cfe28c866b5c3def8246907d37586b44c5e1d031618792498f6a3ba728fa4` |
+| C | 43 | `d34905be2dde78537634e265e618d3262f949f1776d9fb05661411ac37663f9a` |
+| C | 44 | `3762b5320a8f8a32896930f0871699ea0360631e92844b859b4e1b56eaea8d17` |
+| D | 42 | `101c6343af675f7135d88ef8acf60c0a1e92e5f6e810d7e474a9438099be9b8d` |
+| D | 43 | `992fd12874b93e95c5acda807f9eb579dda0a64f3d791f86a470a35d916110d1` |
+| D | 44 | `1bc4de3b4ace1d7aba586170b6d35353a04b20d695927be79553b79dfff7ca93` |
