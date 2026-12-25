@@ -1,6 +1,6 @@
 # Cropping vs localization report
 
-**DRAFT for the PI's signature, 25 December 2026. Not signed.**
+**Signed off by the PI, 25 December 2026.**
 
 This is the write-up (Task 5) of `cropping_analysis_plan.md` and its amendment 1, `cropping_analysis_amendment1.md`, both signed on 23 December 2026. It uses public RSNA LumbarDISC data only.
 
@@ -225,4 +225,4 @@ A gain in macro QWK therefore does not mean that more Severe disease is caught a
 
 ## Sign-off
 
-Not yet signed.
+Signed off by the PI, Dr. Lochan Shrestha, 25 December 2026. Text as committed at 4947d26; only the status line and this section changed with the signature.

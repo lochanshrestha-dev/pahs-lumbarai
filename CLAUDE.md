@@ -28,13 +28,12 @@ Public-data paper for the Journal of Imaging Informatics in Medicine. RSNA Lumba
 - **Task 3 (training) approved by the PI (24 Dec 2026):** 12 runs, `scripts/cropping_train.py`, notebooks `kaggle-cropping-train-a` (arms 1 and 2) and `kaggle-cropping-train-b` (arms 3L and 1S). It stops before training on any other image, GPU, version or item count. **Failed runs:** the PI's rule of 24 Dec is below the signature in the plan. A model failure or poor score stands; a technical stop is reported and only the PI may approve a restart, with that run's validation scores not looked at before he decides; an arm with fewer than three finished runs is descriptive only.
 - **Task 3 PASSED (25 Dec 2026):** all 12 runs finished at 57349d8 on image `fc720c15…`, none failed or resumed; each has 7,286 validation labels and no missing values. Record with file hashes: the end of `docs/cropping_analysis_plan.md`. Local copy (no checkpoints): `outputs/cropping_train/`.
 - **Task 4 (comparison) done (25 Dec 2026), numbers accepted by the PI:** `scripts/compare_cropping.py` at df59a06, run once, no bug. Arm 3 − arm 1 (main) +0.177 macro QWK (0.140 to 0.210); share of the gain 87% (72% to 104%); 3 − 2 +0.105; 3L − 1S +0.116, so "cropping helps beyond added detail" can be claimed; arm 1 − LumbarNet-25 inconclusive (+0.026). The script was pushed only after the run, and the hashes of the seven reused prediction files were checked after it (all 19 files match). Tables: `outputs/cropping_compare/` (local only).
-- **Task 5 report: DRAFT, not signed** (25 Dec 2026): `docs/cropping_analysis_report.md`. Its Severe sensitivity finding is an observation that was not planned, and supports no claim.
+- **Task 5 report signed off by the PI (25 Dec 2026)**, as committed at 4947d26: `docs/cropping_analysis_report.md`. Its Severe sensitivity finding is an observation that was not planned, and supports no claim.
 
 **Open tasks**
-1. Cropping Task 5: the PI's review and signature of the draft report.
-2. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
+1. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
 
-**Next step:** the PI's review of the draft cropping report. Don't mark it signed until he says so.
+**Next step:** the hand segmentation, once the download block ends (about 14:10 on 26 Dec 2026), starting with the PI's timed practice study.
 
 ## PAHS study
 
