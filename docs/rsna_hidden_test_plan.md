@@ -325,3 +325,7 @@ Kaggle does not record when a submission was scored; "scored by" in the log is w
 - **Against the S1–S3 primary mean (private 0.6533):** lower by 0.1153, but this sets a six-model average against the mean of single-seed scores. The top three teams scored 0.389–0.391.
 - No CI is possible for any of these differences, because the labels never reach us.
 - **Equivalent places — SUPPLEMENT ONLY, not for the abstract or main text.** Counted as for S1–S5 (1,874 teams, Kaggle's rank-0 baseline row left out): S6 private 644, public 94 (S5 137 and 54). The private places of S5 and S6 are far apart although the scores are close, because 507 teams scored between them, 278 of them with the same score (0.532335).
+
+## Leaderboard files: names removed (25 Dec 2026)
+
+*Recorded 25 Dec 2026, at the PI's request (no change to the plan or any result):* the team names and Kaggle user names were removed from the two full leaderboard files. The new files are `private_full_2026-12-19_names_removed.csv` (SHA-256 `8c2e74bb2295db8b524fa2aaef881572f6a0cd9474daf1e66228d33b84b27d06`) and `public_full_2026-12-18_names_removed.csv` (SHA-256 `a3a3a499899114615b73b8e188fb4d3abe3a4338752c576e1e825f308c6e20ba`). Rows, order, ranks, scores and team IDs are unchanged. The SHA-256 values recorded above belong to the original files, which are in the git history (last at commit 1584288). Every place and summary figure in this plan was recalculated from the new files and is the same.
