@@ -200,3 +200,28 @@ This clarifies "a run that fails or trains poorly is reported as it is, with no 
 - **The Phase 2 smoke checks passed** in both versions for arms 1, 1S, 2, 3L and 3. The logged losses and epoch results of the two versions are the same.
 - **Image (version 2):** `gcr.io/kaggle-gpu-images/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf`
 - **Versions, the same in both:** torch 2.11.0+cu130, CUDA 13.0, timm 1.0.30, numpy 2.1.3, Python 3.13.16, GPU driver 580.178.04. The 16 December run logged the same torch, numpy and Python; it did not log timm, the driver or the image.
+
+## Task 3 result: training complete, recorded 25 December 2026, before any comparison
+
+All 12 runs finished in one session each, at commit 57349d8. None failed, stopped or was resumed. **Every arm has three finished runs.** No score has been compared, and none is given here.
+
+| Arm | Seed | Epochs run | T4-hours | Validation labels | Missing values | SHA-256 of `val_predictions.csv` |
+|---|---|---|---|---|---|---|
+| 1 (`uncropped`) | 42 | 20 | 0.68 | 7,286 | 0 | `8443fc96a873f5e4207c5b2c50ce69527fa7773a94e6836eca151340871c142a` |
+| 1 (`uncropped`) | 43 | 33 | 1.05 | 7,286 | 0 | `5fec2477d75630e74c045ee45273f2082cf3879af67394e45f6390ec94ffb808` |
+| 1 (`uncropped`) | 44 | 31 | 0.97 | 7,286 | 0 | `43df88e8e9ef1cac31f4d4bc42dd299d729158244d42599ae7043c141aedca34` |
+| 2 (`naive`) | 42 | 29 | 0.97 | 7,286 | 0 | `2a27b68f0d082ae118370bd5db5da3a9e836dce7f549767a906568587dc5bb84` |
+| 2 (`naive`) | 43 | 26 | 0.83 | 7,286 | 0 | `3bad1a7bb590d1956c8a9a1072f4d39a02fb9010e8d8a61ecc1ef5d7cf03fc9f` |
+| 2 (`naive`) | 44 | 23 | 0.74 | 7,286 | 0 | `2526967e410b5fc7f541ff944968faf5a0bc9731fff8b556986d9e985cefa433` |
+| 3L (`nnunet_lowres`) | 42 | 26 | 0.90 | 7,286 | 0 | `b340c2a784254569eca928719fe78ed9c333eb63fc38d1a180a18ce92b92a324` |
+| 3L (`nnunet_lowres`) | 43 | 30 | 0.96 | 7,286 | 0 | `b0a18fb633212f7eb03a12590debcb6741783c9e202a8db7fe7da734df4eb035` |
+| 3L (`nnunet_lowres`) | 44 | 30 | 0.96 | 7,286 | 0 | `ac64a6ce5ceffdbdbca7244ae22f028b0077c4b703a875222cb7f5290e845192` |
+| 1S (`uncropped_nnslices`) | 42 | 41 | 1.36 | 7,286 | 0 | `3bd706905fad04ea5c24960f99e5f145f664686430532b978920cca672531c1b` |
+| 1S (`uncropped_nnslices`) | 43 | 29 | 0.92 | 7,286 | 0 | `496c12be569f51c9f8c4dbbc93b9a114dc9b879449d6cdcefb4b63f9875731e7` |
+| 1S (`uncropped_nnslices`) | 44 | 24 | 0.74 | 7,286 | 0 | `605d77403ffbf5b4d053b9204ef95c6326647883abc656c2e469893562f2eb42` |
+
+- **Total:** 11.1 T4-hours. Sessions: `kaggle-cropping-train-a` v1 (arms 1 and 2) and `kaggle-cropping-train-b` v1 (arms 3L and 1S).
+- **Before each run:** 6,915 training and 1,480 validation items, with the same study-levels and grades as arm 3.
+- **Image, the same for every run:** `gcr.io/kaggle-gpu-images/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf`, the smoke run's.
+- **The same for every run:** Tesla T4, torch 2.11.0+cu130, CUDA 13.0, timm 1.0.30, numpy 2.1.3, GPU driver 580.178.04.
+- **Check on the prediction files:** each run has 7,286 labels from the 296 validation studies, each label once, with no missing value. The labels and grades are the same as in arm 3's predictions. The Stage 2 settings, class weights and split hash equal those of arm 3, seed 42. No training loss was NaN.

@@ -26,13 +26,13 @@ Public-data paper for the Journal of Imaging Informatics in Medicine. RSNA Lumba
 - Arm 1S is built: `kaggle-cropping-1s` v1, 66c9b89, all 9 automatic checks passed (33,234 stacks, 0 differences from arm 3's slices). **The PI reviewed the 5 arm 1S sheets and passed them (23 Dec 2026)** (`outputs/cropping_1s/review/sheets/`, local only).
 - Its Task 2 (smoke run) **PASSED** (23 Dec 2026): `kaggle-cropping-smoke` v1, 6e16280, T4 x2. Arm 3 seed 42 gave all six 16 Dec losses exactly (zero tolerance), and the Phase 2 smoke checks passed for arms 1, 1S, 2, 3L and 3. torch 2.11.0+cu130 and numpy 2.1.3 as on 16 Dec; timm 1.0.30 (not logged on 16 Dec). Local copy: `outputs/cropping_smoke/`. Version 2 (24 Dec, `original` pinning) gave the same results and recorded the image, `fc720c15…` (`outputs/cropping_smoke_v2/`).
 - **Task 3 (training) approved by the PI (24 Dec 2026):** 12 runs, `scripts/cropping_train.py`, notebooks `kaggle-cropping-train-a` (arms 1 and 2) and `kaggle-cropping-train-b` (arms 3L and 1S). It stops before training on any other image, GPU, version or item count. **Failed runs:** the PI's rule of 24 Dec is below the signature in the plan. A model failure or poor score stands; a technical stop is reported and only the PI may approve a restart, with that run's validation scores not looked at before he decides; an arm with fewer than three finished runs is descriptive only.
+- **Task 3 PASSED (25 Dec 2026):** all 12 runs finished at 57349d8 on image `fc720c15…`, none failed or resumed; each has 7,286 validation labels and no missing values. Record with file hashes: the end of `docs/cropping_analysis_plan.md`. Local copy (no checkpoints): `outputs/cropping_train/`. No scores compared yet.
 
 **Open tasks**
-1. Cropping Task 3, training: 12 runs (arms 1, 2, 3L and 1S, seeds 42 / 43 / 44). Approved; see Status. When all 12 finish: confirm 7,286 validation labels per run with no missing values, commit the record, and stop.
-2. Cropping Tasks 4 and 5: comparison, report. **Don't run the comparison until the PI says so.**
-3. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
+1. Cropping Tasks 4 and 5: comparison, report. **Don't run the comparison until the PI says so.**
+2. Hand segmentation of 10 validation studies for the localizer Dice. It waits for the Kaggle download block to end. The PI times one practice study from the training set first, then the 10 are drawn. Images and masks stay out of the repo.
 
-**Next step:** the two training sessions, then the completeness check. No comparison before the PI's word.
+**Next step:** the PI's word to run the comparison (Task 4). Not before it.
 
 ## PAHS study
 
