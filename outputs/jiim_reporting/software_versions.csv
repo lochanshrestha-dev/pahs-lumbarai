@@ -1,0 +1,41 @@
+run_group,run,Python,PyTorch,CUDA,timm,NumPy,pandas,SciPy,scikit-learn,source_file
+"EfficientNet-B4, reference pathway",coords_dwce_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s42/run_info.json
+"EfficientNet-B4, reference pathway",coords_dwce_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s43/run_info.json
+"EfficientNet-B4, reference pathway",coords_dwce_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s44/run_info.json
+"EfficientNet-B4, automatic pathway",nnunet_dwce_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task5/stage2/nnunet_dwce_s42/run_info.json
+"EfficientNet-B4, automatic pathway",nnunet_dwce_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task5/stage2/nnunet_dwce_s43/run_info.json
+"EfficientNet-B4, automatic pathway",nnunet_dwce_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task5/stage2/nnunet_dwce_s44/run_info.json
+"Loss comparison, dwce (same runs as the reference pathway)",coords_dwce_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s42/run_info.json
+"Loss comparison, dwce (same runs as the reference pathway)",coords_dwce_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s43/run_info.json
+"Loss comparison, dwce (same runs as the reference pathway)",coords_dwce_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_dwce_s44/run_info.json
+"Loss comparison, ce_ord",coords_ce_ord_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_ce_ord_s42/run_info.json
+"Loss comparison, ce_ord",coords_ce_ord_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_ce_ord_s43/run_info.json
+"Loss comparison, ce_ord",coords_ce_ord_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session1/stage2/coords_ce_ord_s44/run_info.json
+"Loss comparison, CORN",coords_corn_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_corn_s42/run_info.json
+"Loss comparison, CORN",coords_corn_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_corn_s43/run_info.json
+"Loss comparison, CORN",coords_corn_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_corn_s44/run_info.json
+"Loss comparison, CORAL",coords_coral_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_coral_s42/run_info.json
+"Loss comparison, CORAL",coords_coral_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_coral_s43/run_info.json
+"Loss comparison, CORAL",coords_coral_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task4/session2/stage2/coords_coral_s44/run_info.json
+"nnU-Net training, first session (epochs 1-186 of 250)",task5_train,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/task5_train_run1/outputs/task5_train/run_info.json
+"Test evaluation 17 Dec 2026, predictions",coords_dwce_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/coords_dwce_s42/run_info.json
+"Test evaluation 17 Dec 2026, predictions",coords_dwce_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/coords_dwce_s43/run_info.json
+"Test evaluation 17 Dec 2026, predictions",coords_dwce_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/coords_dwce_s44/run_info.json
+"Test evaluation 17 Dec 2026, predictions",nnunet_dwce_s42,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/nnunet_dwce_s42/run_info.json
+"Test evaluation 17 Dec 2026, predictions",nnunet_dwce_s43,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/nnunet_dwce_s43/run_info.json
+"Test evaluation 17 Dec 2026, predictions",nnunet_dwce_s44,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final/test/nnunet_dwce_s44/run_info.json
+"Test evaluation 17 Dec 2026, metrics and bootstrap",final_eval_test,3.13.16,2.11.0+cu130,not recorded,not recorded,2.1.3,2.3.3,1.16.3,1.6.1,outputs/phase2_task6/test/outputs/final_eval_test/run_info.json
+"Cropping training, arms 1 and 2",naive_dwce_s42,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/naive_dwce_s42/run_info.json
+"Cropping training, arms 1 and 2",naive_dwce_s43,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/naive_dwce_s43/run_info.json
+"Cropping training, arms 1 and 2",naive_dwce_s44,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/naive_dwce_s44/run_info.json
+"Cropping training, arms 1 and 2",uncropped_dwce_s42,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/uncropped_dwce_s42/run_info.json
+"Cropping training, arms 1 and 2",uncropped_dwce_s43,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/uncropped_dwce_s43/run_info.json
+"Cropping training, arms 1 and 2",uncropped_dwce_s44,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/a/outputs/stage2/uncropped_dwce_s44/run_info.json
+"Cropping training, arms 3L and 1S",nnunet_lowres_dwce_s42,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/nnunet_lowres_dwce_s42/run_info.json
+"Cropping training, arms 3L and 1S",nnunet_lowres_dwce_s43,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/nnunet_lowres_dwce_s43/run_info.json
+"Cropping training, arms 3L and 1S",nnunet_lowres_dwce_s44,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/nnunet_lowres_dwce_s44/run_info.json
+"Cropping training, arms 3L and 1S",uncropped_nnslices_dwce_s42,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/uncropped_nnslices_dwce_s42/run_info.json
+"Cropping training, arms 3L and 1S",uncropped_nnslices_dwce_s43,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/uncropped_nnslices_dwce_s43/run_info.json
+"Cropping training, arms 3L and 1S",uncropped_nnslices_dwce_s44,3.13.16,2.11.0+cu130,13.0,1.0.30,2.1.3,2.3.3,1.16.3,1.6.1,outputs/cropping_train/b/outputs/stage2/uncropped_nnslices_dwce_s44/run_info.json
+Cropping comparison and bootstrap,cropping_compare,3.11.15,2.16.0,not recorded,1.0.32,2.4.6,3.1.2,1.17.1,1.9.1,outputs/cropping_compare/summary.json
+"nnU-Net training, resumed session (to epoch 250)",,not recorded,not recorded,not recorded,not recorded,not recorded,not recorded,not recorded,not recorded,no saved copy on this Mac

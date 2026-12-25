@@ -1,0 +1,7 @@
+operating_point,model,sensitivity,lo,hi,n_severe,resamples,reported,matches_report,source
+highest-probability grade,single-stage (LumbarNet-25),0.9047619047619048,0.8055555555555556,0.9787234042553191,42,1000,0.905,True,"already saved, per_output_ci_argmax.csv (17 Dec 2026)"
+highest-probability grade,reference pathway,0.7619047619047619,0.6422611788617886,0.8699299909665764,42,1000,0.762,True,"already saved, per_output_ci_argmax.csv (17 Dec 2026)"
+highest-probability grade,automatic pathway,0.8412698412698413,0.7395622184684685,0.9238325652841781,42,1000,0.841,True,"already saved, per_output_ci_argmax.csv (17 Dec 2026)"
+validation threshold,single-stage (LumbarNet-25),0.8809523809523809,0.7713736263736264,0.975609756097561,42,1000,0.881,True,"already saved, per_output_ci_threshold.csv (17 Dec 2026)"
+validation threshold,reference pathway,0.880952380952381,0.7982456140350878,0.9456229860365197,42,1000,0.881,True,"already saved, per_output_ci_threshold.csv (17 Dec 2026)"
+validation threshold,automatic pathway,0.9444444444444443,0.8723267866884888,0.9914529914529915,42,1000,0.944,True,"already saved, per_output_ci_threshold.csv (17 Dec 2026)"

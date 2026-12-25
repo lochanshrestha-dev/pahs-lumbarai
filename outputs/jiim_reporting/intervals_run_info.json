@@ -1,0 +1,20 @@
+{
+ "note": "Calculated after the test results were known, for reporting only (PI, 25 Dec 2026).",
+ "git": {
+  "commit": "1f30abde345522b47ae9155587125641f28ed84c",
+  "dirty": true
+ },
+ "versions": {
+  "python": "3.11.15",
+  "platform": "macOS-27.3.1-arm64-arm-64bit",
+  "numpy": "2.4.6",
+  "pandas": "3.1.2",
+  "sklearn": "1.9.1",
+  "scipy": "1.17.1",
+  "torch": "2.16.0",
+  "timm": "1.0.32",
+  "pydicom": "3.0.2"
+ },
+ "seed": 42,
+ "saved_intervals_reproduced_exactly": true
+}
