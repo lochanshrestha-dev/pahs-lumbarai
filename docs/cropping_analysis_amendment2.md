@@ -94,3 +94,9 @@ The test also gives body Dice on held-out SPIDER T2. This is the fair comparison
 ## Sign-off
 
 Signed by the PI, Dr. Lochan Shrestha, 26 December 2026.
+
+---
+
+*Everything below was added after signing. The signed text above is unchanged.*
+
+Correction, 26 December 2026, agreed by the PI, Dr. Lochan Shrestha. Step 1 of the rule contradicted the text on gaps in height, because keeping only the largest piece leaves no gap to bridge. Step 1 now reads: Keep every connected piece of the predicted canal that spans at least 10 mm of height. If none does, keep the largest piece. This was found while the code was being written, before the cut was run on any real data.
